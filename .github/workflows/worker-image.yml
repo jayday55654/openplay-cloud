@@ -87,10 +87,13 @@ jobs:
           '
 
       # A build that succeeds can still be an image no player can use: the
-      # launcher needs a Steam binary, and the DRM and software paths need a
-      # display server of their own. Those are hard requirements here; the
-      # encoder plugins are reported, because their absence limits the CPU path
-      # rather than breaking the build.
+      # launcher needs a Steam binary, the DRM and software paths need a display
+      # server of their own, and the stream needs something that can encode
+      # video. Those are checked inside the built image, not in the base's docs.
+      #
+      # Which encoder matters beyond "one exists": these bases ship VP8/VP9
+      # (libgstvpx) and no H.264, which is fine for Chrome, Firefox and desktop
+      # Safari but not for every iPhone player. The line it prints says which.
       - name: The pieces each rendering path needs are really there
         env:
           NEED_XVFB: ${{ matrix.needs_xvfb }}
@@ -119,15 +122,24 @@ jobs:
           else
             echo "Xvfb             not needed on this base"
           fi
-          echo "gst plugin dirs:"
-          find / -xdev -maxdepth 7 -type d -name 'gstreamer-1.0' 2>/dev/null \
-            | while read -r d; do echo "  $d ($(ls "$d" | wc -l) files)"; done
-          echo "plugin files:"
-          ls /usr/lib/x86_64-linux-gnu/gstreamer-1.0 | sed 's/^/  /'
-          echo "gst tools:"
-          ls /usr/bin/gst* /usr/local/bin/gst* 2>/dev/null | sed 's/^/  /' || echo "  none"
-          echo "how this image starts the stream (first 30 lines of its entrypoint):"
-          sed -n '1,30p' /etc/container-entrypoint.sh 2>/dev/null | sed 's/^/  /'
+          gstlibdir="$(dirname "$(find / -xdev -maxdepth 7 -name 'libgstcoreelements.so' 2>/dev/null | head -1)")"
+          if [ ! -d "$gstlibdir" ]; then
+            echo "gst plugins      MISSING (no GStreamer plugin directory)"
+            fail=1
+          else
+            echo "gst plugins      $gstlibdir ($(ls "$gstlibdir" | wc -l) files)"
+            encoders=""
+            for lib in x264 openh264 nvcodec va vpx libav; do
+              if [ -f "$gstlibdir/libgst$lib.so" ]; then encoders="$encoders $lib"; fi
+            done
+            case "$encoders" in
+              *vpx*|*x264*|*openh264*|*nvcodec*|*va*|*libav*)
+                echo "video encoders  ${encoders# }" ;;
+              *)
+                echo "video encoders  NONE: nothing in this image can encode video"
+                fail=1 ;;
+            esac
+          fi
           echo "vulkan ICDs      $(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')"
           exit "$fail"
           PROBE
