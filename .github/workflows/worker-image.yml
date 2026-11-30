@@ -87,9 +87,10 @@ jobs:
           '
 
       # A build that succeeds can still be an image no player can use: the
-      # launcher needs a Steam binary, the DRM and software paths need a display
-      # server of their own, and the CPU path needs an H.264 encoder. Those are
-      # what this step checks, in the built image rather than in the base's docs.
+      # launcher needs a Steam binary, and the DRM and software paths need a
+      # display server of their own. Those are hard requirements here; the
+      # encoder plugins are reported, because their absence limits the CPU path
+      # rather than breaking the build.
       - name: The pieces each rendering path needs are really there
         env:
           NEED_XVFB: ${{ matrix.needs_xvfb }}
@@ -118,13 +119,21 @@ jobs:
           else
             echo "Xvfb             not needed on this base"
           fi
-          if command -v gst-inspect-1.0 >/dev/null 2>&1; then
-            for enc in x264enc openh264enc vp8enc vp9enc; do
-              if gst-inspect-1.0 "$enc" >/dev/null 2>&1; then echo "encoder          $enc"; fi
-            done
-          else
-            echo "gst-inspect-1.0  MISSING"
+          pd=""
+          for d in /usr/lib/x86_64-linux-gnu/gstreamer-1.0 /usr/lib/gstreamer-1.0 \
+                   /usr/local/lib/gstreamer-1.0 /usr/local/lib/x86_64-linux-gnu/gstreamer-1.0; do
+            if [ -d "$d" ]; then pd="$d"; break; fi
+          done
+          echo "gst plugins      ${pd:-none}"
+          if [ -n "$pd" ]; then
+            echo "  count          $(ls "$pd" | wc -l) files"
+            if ls "$pd" | grep -iE 'x264|openh264|vp8|vp9|nvcodec|vaapi' >/dev/null 2>&1; then
+              ls "$pd" | grep -iE 'x264|openh264|vp8|vp9|nvcodec|vaapi' | sed 's/^/  plugin         /'
+            else
+              echo "  plugin         no H.264/VP8/VP9/VAAPI plugin files"
+            fi
           fi
+          echo "gst tools        $(command -v gst-inspect-1.0 || echo 'not installed')"
           echo "vulkan ICDs      $(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')"
           exit "$fail"
           PROBE
