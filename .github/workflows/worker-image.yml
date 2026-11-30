@@ -36,9 +36,11 @@ jobs:
           - name: nvidia (GLX base)
             base: ghcr.io/selkies-project/selkies-glx-desktop:26.04
             tag: openplay/worker:ci
+            needs_xvfb: "0"
           - name: drm and software (EGL base)
             base: ghcr.io/selkies-project/selkies-egl-desktop:26.04
             tag: openplay/worker-egl:ci
+            needs_xvfb: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -84,9 +86,51 @@ jobs:
             echo "launcher, autostart and stream defaults are in place"
           '
 
+      # A build that succeeds can still be an image no player can use: the
+      # launcher needs a Steam binary, the DRM and software paths need a display
+      # server of their own, and the CPU path needs an H.264 encoder. Those are
+      # what this step checks, in the built image rather than in the base's docs.
+      - name: The pieces each rendering path needs are really there
+        env:
+          NEED_XVFB: ${{ matrix.needs_xvfb }}
+        run: |
+          set -euo pipefail
+          docker image inspect ${{ matrix.tag }} \
+            --format 'entrypoint={{.Config.Entrypoint}} cmd={{.Config.Cmd}}'
+          docker run --rm -i -e NEED_XVFB --entrypoint /bin/sh ${{ matrix.tag }} -s <<'PROBE'
+          set -u
+          fail=0
+          steam=""
+          for path in /usr/bin/steam /usr/games/steam; do
+            if [ -x "$path" ]; then steam="$path"; break; fi
+          done
+          if [ -n "$steam" ]; then
+            echo "steam            $steam"
+          else
+            echo "steam            MISSING"
+            fail=1
+          fi
+          if command -v Xvfb >/dev/null 2>&1; then
+            echo "Xvfb             $(command -v Xvfb)"
+          elif [ "${NEED_XVFB:-0}" = "1" ]; then
+            echo "Xvfb             MISSING (this path has no display server)"
+            fail=1
+          else
+            echo "Xvfb             not needed on this base"
+          fi
+          if command -v gst-inspect-1.0 >/dev/null 2>&1; then
+            for enc in x264enc openh264enc vp8enc vp9enc; do
+              if gst-inspect-1.0 "$enc" >/dev/null 2>&1; then echo "encoder          $enc"; fi
+            done
+          else
+            echo "gst-inspect-1.0  MISSING"
+          fi
+          echo "vulkan ICDs      $(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')"
+          exit "$fail"
+          PROBE
+
       - name: Say what the image can render with
         run: |
           docker run --rm --entrypoint /bin/sh ${{ matrix.tag }} -c '
             cat /usr/local/share/openplay/render-packages.txt || echo "no render-packages report"
-            ls /usr/share/vulkan/icd.d 2>/dev/null || true
           '
