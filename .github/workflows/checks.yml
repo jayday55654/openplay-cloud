@@ -1,0 +1,114 @@
+name: checks
+
+# Everything here runs with no Docker daemon, no GPU and no GPU box: the pieces
+# that need those (the worker image build, a live stream, the NVIDIA/DRM paths)
+# cannot be checked here and are left to a real machine.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: openplay-cloud/requirements.txt
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install what the control plane imports
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r openplay-cloud/requirements.txt pyyaml
+
+      - name: Scripts are intact (syntax, corrupt copies, worker image user switch)
+        working-directory: openplay-cloud
+        run: ./check-scripts.sh
+
+      - name: Sessions, volumes and the Selkies environment
+        working-directory: openplay-cloud
+        run: python tests/leak-check.py
+
+      - name: The operator scripts behave (status.sh)
+        working-directory: openplay-cloud
+        run: bash tests/bench/run.sh
+
+      - name: GPU mode selection
+        working-directory: openplay-cloud
+        run: bash tests/bench/run2.sh
+
+      - name: The phone page's script parses
+        working-directory: openplay-cloud
+        run: |
+          python - <<'PY'
+          import pathlib, re
+          html = pathlib.Path("index.html").read_text()
+          script = re.search(r"<script>(.*?)</script>", html, re.S)
+          if script is None:
+              raise SystemExit("index.html has no script block")
+          pathlib.Path("/tmp/app.js").write_text(script.group(1))
+          PY
+          node --check /tmp/app.js
+
+      - name: The compose file still describes the same deployment
+        working-directory: openplay-cloud
+        run: |
+          python - <<'PY'
+          import yaml
+          d = yaml.safe_load(open("docker-compose.yml"))
+          services = sorted(d["services"])
+          assert services == ["caddy", "control-plane", "coturn"], services
+          volumes = set(d.get("volumes") or {})
+          assert {"caddy_data", "caddy_config", "openplay_state"} <= volumes, volumes
+          control = d["services"]["control-plane"]
+          assert "env_file" in control and "VOLUME_USAGE_FILE" in control["environment"]
+          mounts = "\n".join(control.get("volumes") or [])
+          assert "/var/run/docker.sock" in mounts, "the control plane needs the Docker socket"
+          PY
+
+      - name: The installer produces a working app
+        run: |
+          set -euo pipefail
+          cd openplay-cloud
+          ./make-setup.sh            # writes ../files/openplay_setup.sh
+          ../files/openplay_setup.sh --check
+          ../files/openplay_setup.sh --dest "$RUNNER_TEMP/box"
+
+          cd "$RUNNER_TEMP/box"
+          for f in Dockerfile Dockerfile.worker docker-compose.yml main.py index.html \
+                   requirements.txt .env.example worker/openplay-steam; do
+            test -s "$f" || { echo "installer did not produce $f"; exit 1; }
+          done
+          ./check-scripts.sh
+
+          cp .env.example .env
+          python -m uvicorn main:app --host 127.0.0.1 --port 8191 &
+          server=$!
+          for _ in $(seq 1 60); do
+            curl -fsS -o /dev/null http://127.0.0.1:8191/api/health && break
+            sleep 0.5
+          done
+          health=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8191/api/health)
+          page=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8191/)
+          kill "$server" 2>/dev/null || true
+          wait "$server" 2>/dev/null || true
+
+          echo "health=$health page=$page"
+          test "$health" = "200"
+          test "$page" = "200"
