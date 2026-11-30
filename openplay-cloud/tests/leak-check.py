@@ -147,6 +147,16 @@ check("an adopted session is cleaned up when its worker stops", main.SESSIONS ==
 main.SESSIONS.clear()
 main.RESERVED_GPUS.clear()
 main.SESSIONS["erin"] = fresh_session("ffffffffffff-0000", ttl=-1)  # already expired
+# The machine running these tests may well have a Docker daemon (a CI runner
+# does), so "Docker is unreachable" has to be forced rather than assumed.
+_saved_from_env = main.docker.from_env
+
+
+def _no_daemon(*args, **kwargs):
+    raise main.DockerException("cannot connect to the Docker daemon")
+
+
+main.docker.from_env = _no_daemon
 main._client = None
 main._client_error = "no socket"
 
@@ -163,6 +173,7 @@ except main.HTTPException as exc:
     raised = exc
 check("an explicit stop reports that it could not stop", getattr(raised, "status_code", None) == 503)
 check("the session survives a failed stop", "erin" in main.SESSIONS)
+main.docker.from_env = _saved_from_env
 
 
 # 7. two taps on "Open Now" must not launch two workers
@@ -291,7 +302,16 @@ def volume_round(volumes, containers=None, usage=None, sessions=None, starting=N
     main.VOLUME_RETENTION_HOURS = retention
     main.VOLUME_LAST_USED.clear()
     main.VOLUME_LAST_USED.update(usage or {})
-    removed = main.prune_idle_volumes(now=now)
+    if docker:
+        removed = main.prune_idle_volumes(now=now)
+    else:
+        # Force a daemon-less run even on a machine that has Docker.
+        saved = main.docker.from_env
+        main.docker.from_env = _no_daemon
+        try:
+            removed = main.prune_idle_volumes(now=now)
+        finally:
+            main.docker.from_env = saved
     main._STARTING.clear()
     return removed
 
