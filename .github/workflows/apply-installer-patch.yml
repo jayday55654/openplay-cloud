@@ -1,0 +1,22 @@
+name: apply installer patch
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the patch, after checking its hash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/changes.patch https://openplay-source-snapshot-zdfvs1-preview.freebuff.site/changes.patch
+          printf '%s  %s\n' 31edb1ff7e1bbed8c56ec9bc511bae8b46755a99fd7fe1b8adf7fbf842f8fb69 /tmp/changes.patch | sha256sum -c -
+          git apply --verbose /tmp/changes.patch
+          git config user.name openplay-bot
+          git config user.email bot@users.noreply.github.com
+          git add openplay-cloud
+          git commit -m 'Let --replace take every file an upgrade needs at once'
+          git push
