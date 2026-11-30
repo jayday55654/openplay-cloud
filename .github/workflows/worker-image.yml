@@ -122,23 +122,22 @@ jobs:
           else
             echo "Xvfb             not needed on this base"
           fi
-          # Selkies encodes video with pixelflux, not with GStreamer plugin
-          # libraries, so what matters is which codec libraries that build of
-          # pixelflux was linked against.
-          echo "where the encoder lives:"
-          find / -xdev -maxdepth 7 -name 'pixelflux*' 2>/dev/null | sed 's/^/  /' | head -20
-          echo "codec libraries it links to:"
-          for so in $(find / -xdev -maxdepth 9 -name '*pixelflux*.so' 2>/dev/null); do
-            echo "  $so"
-            ldd "$so" 2>/dev/null | grep -iE 'x264|openh264|avcodec|vpx|svt|kvazaar' | sed 's/^/    /' || echo "    (no codec library found)"
-          done
-          echo "apt packages that carry codec libraries:"
-          dpkg -l 2>/dev/null | awk '/^ii/ {print $2}' \
-            | grep -E 'x264|openh264|vpx|aom|svt|gstreamer1.0-plugins' | sed 's/^/  /' || echo "  none"
-          echo "python that can import it:"
-          for py in python3 /usr/bin/python3; do
-            "$py" -c 'import pixelflux; print("  " + pixelflux.__file__)' 2>/dev/null && break
-          done || echo "  system python cannot import pixelflux"
+          # H.264 is the default codec for phones, so it is a hard requirement:
+          # the image must carry an H.264 encoder that actually loads. Selkies
+          # encodes with pixelflux, whose wheel bundles libx264 - nothing in the
+          # GStreamer plugin directory says anything about what this runtime
+          # encodes, which is how an earlier check got this wrong.
+          so="$(find / -xdev -maxdepth 9 -name 'pixelflux.cpython-*.so' 2>/dev/null | head -1)"
+          if [ -z "$so" ]; then
+            echo "pixelflux        MISSING (no video encoder in this image)"
+            fail=1
+          else
+            echo "pixelflux        $so"
+            ldd "$so" | grep -E 'libx264|libvpx|libSvtAv1Enc' | sed 's/^/  /' || true
+            python3 -c "import ctypes, glob, sys; libs = glob.glob('/usr/local/lib/python3.*/dist-packages/pixelflux.libs/libx264-*.so*'); libs or (print('h264enc          MISSING: no libx264 in the pixelflux wheel'), sys.exit(1)); lib = ctypes.CDLL(libs[0]); openers = [n for n in dir(lib) if n.startswith('x264_encoder_open')]; openers or (print('h264enc          MISSING: libx264 exposes no encoder entry point'), sys.exit(1)); print('h264enc          loads %s and exposes %s' % (libs[0].rsplit('/', 1)[-1], openers[0]))" || fail=1
+            python3 -c "import pixelflux; print('pixelflux        imports')" 2>/dev/null \
+              || echo "  (the system python cannot import it; the stream runs on its own interpreter)"
+          fi
           echo "vulkan ICDs      $(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')"
           exit "$fail"
           PROBE
