@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+S="${STUB_STATE:?}"
+case "$1" in
+  info)
+    shift
+    case "$*" in
+      *--format*) printf 'nvidia ' ;;
+      *) echo "Server Version: stub" ;;
+    esac ;;
+  compose)
+    [ "${2:-}" = "version" ] && exit 0
+    echo "$*" >> "$S/compose.log"
+    touch "$S/cp_running"
+    [ "${STUB_CP_UP:-0}" = "1" ] && touch "$S/cp_healthy"
+    ;;
+  image) : ;;
+  ps) [ -f "$S/cp_running" ] && echo openplay-control-plane ;;
+  inspect) printf 'true' ;;
+  exec) : ;;
+  *) : ;;
+esac
+exit 0

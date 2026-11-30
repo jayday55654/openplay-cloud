@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+# Launches Steam Big Picture inside the Selkies desktop session.
+#
+# Reliability:
+#   * waits for the X display and the session bus instead of sleeping blindly;
+#   * retries when Steam dies during startup;
+#   * if Steam never comes up, shows a fallback page in the browser so the player
+#     sees an explanation instead of an empty desktop.
+#
+# Everything is appended to /tmp/openplay-steam.log and echoed to stderr.
+#
+# Tunables (environment):
+#   STEAM_AUTOSTART=0        skip launching Steam entirely
+#   STEAM_ATTEMPTS=3         number of launch attempts
+#   STEAM_STARTUP_GRACE=25   seconds a launch must survive to count as started
+#   STEAM_RETRY_DELAY=5      seconds between attempts
+#   OPENPLAY_FALLBACK_PAGE   HTML page shown when Steam cannot start
+#   LIBGL_ALWAYS_SOFTWARE=1  CPU rendering: use Lavapipe's Vulkan ICD when present
+set -u
+
+LOG="${OPENPLAY_LOG:-/tmp/openplay-steam.log}"
+ATTEMPTS="${STEAM_ATTEMPTS:-3}"
+GRACE="${STEAM_STARTUP_GRACE:-25}"
+RETRY_DELAY="${STEAM_RETRY_DELAY:-5}"
+FALLBACK_PAGE="${OPENPLAY_FALLBACK_PAGE:-/usr/local/share/openplay/session-error.html}"
+LAUNCH_URI="${LAUNCH_URI:-steam://open/bigpicture}"
+# Leave DISPLAY alone unless the image did not set one; discover_display() then
+# takes the number of whatever X server the desktop actually started.
+DISPLAY="${DISPLAY:-}"
+export DISPLAY
+
+log() {
+  printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | tee -a "$LOG" >&2
+}
+
+if [ "${STEAM_AUTOSTART:-1}" = "0" ]; then
+  log "STEAM_AUTOSTART=0: not launching Steam"
+  exit 0
+fi
+
+# Software rendering: point Vulkan at Lavapipe, but only at ICDs that exist — a
+# wrong path in VK_ICD_FILENAMES would hide every Vulkan driver instead.
+if [ "${LIBGL_ALWAYS_SOFTWARE:-0}" = "1" ] && [ -z "${VK_ICD_FILENAMES:-}" ]; then
+  ICDS=""
+  for icd in /usr/share/vulkan/icd.d/lvp_icd.x86_64.json /usr/share/vulkan/icd.d/lvp_icd.i686.json; do
+    [ -f "$icd" ] && ICDS="${ICDS:+$ICDS:}$icd"
+  done
+  if [ -n "$ICDS" ]; then
+    VK_ICD_FILENAMES="$ICDS"
+    export VK_ICD_FILENAMES
+    log "software rendering: Vulkan ICDs $VK_ICD_FILENAMES"
+  else
+    log "software rendering: no Lavapipe ICD in this image; leaving Vulkan alone"
+  fi
+fi
+
+discover_display() { # $1 = seconds to keep looking (default 30)
+  [ -n "$DISPLAY" ] && return 0
+  local socket candidate tries="${1:-30}"
+  while [ "$tries" -gt 0 ]; do
+    for socket in /tmp/.X11-unix/X*; do
+      [ -S "$socket" ] || continue
+      candidate=":${socket##*X}"
+      # Skip stale sockets: only a display that answers is a real one.
+      if ! command -v xdpyinfo >/dev/null 2>&1 || xdpyinfo -display "$candidate" >/dev/null 2>&1; then
+        DISPLAY="$candidate"
+        export DISPLAY
+        log "no DISPLAY set; using $DISPLAY from the running X server"
+        return 0
+      fi
+    done
+    sleep 1
+    tries=$((tries - 1))
+  done
+  return 1
+}
+
+wait_for_display() {
+  local tries="${1:-60}"
+  # An empty DISPLAY has no socket name to wait on, so keep looking for the X
+  # server briefly first. Without this the loop would watch /tmp/.X11-unix/X,
+  # burn the whole timeout and then start Steam with no display at all.
+  [ -n "$DISPLAY" ] || discover_display 5 || true
+  [ -n "$DISPLAY" ] || return 1
+  local display_num="${DISPLAY#*:}"
+  while [ "$tries" -gt 0 ]; do
+    if [ -S "/tmp/.X11-unix/X${display_num}" ]; then
+      if ! command -v xdpyinfo >/dev/null 2>&1 || xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then
+        log "display $DISPLAY is ready"
+        return 0
+      fi
+    fi
+    sleep 1
+    tries=$((tries - 1))
+  done
+  return 1
+}
+
+wait_for_session_bus() {
+  command -v dbus-send >/dev/null 2>&1 || return 0
+  local tries=20
+  while [ "$tries" -gt 0 ]; do
+    if dbus-send --session --dest=org.freedesktop.DBus --type=method_call --print-reply \
+      / org.freedesktop.DBus.GetId >/dev/null 2>&1; then
+      log "session bus is ready"
+      return 0
+    fi
+    sleep 1
+    tries=$((tries - 1))
+  done
+  log "session bus did not answer; continuing anyway"
+}
+
+# Steam's bootstrap can hand off to a child and exit 0; process name matching is
+# used so that counts as success rather than a failed attempt.
+steam_is_running() {
+  pgrep -x steam >/dev/null 2>&1 || pgrep -x steamwebhelper >/dev/null 2>&1
+}
+
+find_steam() {
+  local candidate
+  for candidate in "$(command -v steam 2>/dev/null || true)" /usr/games/steam /usr/bin/steam; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+show_fallback() {
+  log "fallback screen: $1"
+  if [ ! -f "$FALLBACK_PAGE" ]; then
+    log "fallback page $FALLBACK_PAGE is missing"
+  fi
+
+  local browser
+  for browser in google-chrome google-chrome-stable chromium chromium-browser firefox; do
+    if command -v "$browser" >/dev/null 2>&1; then
+      log "opening fallback screen with $browser"
+      case "$browser" in
+        firefox) exec "$browser" --kiosk "file://$FALLBACK_PAGE" ;;
+        *) exec "$browser" --kiosk --no-sandbox --disable-dev-shm-usage "file://$FALLBACK_PAGE" ;;
+      esac
+    fi
+  done
+
+  if command -v xmessage >/dev/null 2>&1; then
+    exec xmessage -center "Steam failed to start. See $LOG inside this session."
+  fi
+
+  log "no browser or xmessage available: the desktop stays as it is"
+  exit 1
+}
+
+discover_display || log "no X display yet; Steam may still start once the desktop is up"
+
+STEAM_BIN="$(find_steam || true)"
+if [ -z "$STEAM_BIN" ]; then
+  log "Steam binary not found (looked for steam, /usr/games/steam, /usr/bin/steam)"
+  [ -n "$DISPLAY" ] && { wait_for_display 30 || log "display $DISPLAY never appeared"; }
+  show_fallback "Steam is not installed in this image"
+fi
+
+wait_for_display 60 || log "display $DISPLAY never appeared; starting Steam anyway"
+wait_for_session_bus
+
+attempt=1
+while [ "$attempt" -le "$ATTEMPTS" ]; do
+  log "launch attempt $attempt/$ATTEMPTS: $STEAM_BIN -gamepadui $LAUNCH_URI"
+  "$STEAM_BIN" -gamepadui "$LAUNCH_URI" >>"$LOG" 2>&1 &
+  steam_pid=$!
+
+  waited=0
+  while [ "$waited" -lt "$GRACE" ] && kill -0 "$steam_pid" 2>/dev/null; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+
+  if kill -0 "$steam_pid" 2>/dev/null; then
+    log "Steam is running (pid $steam_pid) after ${waited}s"
+    wait "$steam_pid"
+    code=$?
+    log "Steam exited with code $code"
+    if [ "$code" -eq 0 ]; then
+      exit 0
+    fi
+  else
+    wait "$steam_pid" 2>/dev/null
+    code=$?
+    log "Steam did not stay up on attempt $attempt (exit $code)"
+  fi
+
+  if steam_is_running; then
+    log "Steam is running in the background; leaving it alone"
+    exit 0
+  fi
+
+  attempt=$((attempt + 1))
+  if [ "$attempt" -le "$ATTEMPTS" ]; then
+    sleep "$RETRY_DELAY"
+  fi
+done
+
+if steam_is_running; then
+  log "Steam is running in the background; leaving it alone"
+  exit 0
+fi
+
+show_fallback "Steam did not start after $ATTEMPTS attempts. See $LOG inside this session."

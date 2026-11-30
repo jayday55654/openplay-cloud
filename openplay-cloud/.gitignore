@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.env
+.DS_Store
+first-session-*.log
+doctor.log
+Thumbs.db
+.idea/
+.vscode/
+report.txt
+build-tail.txt
+openplay_setup.sh
+openplay-volume-usage.json

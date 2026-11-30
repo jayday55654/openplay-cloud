@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+case "$*" in
+  -L*) echo "GPU 0: NVIDIA Test (UUID: GPU-1111)" ;;
+  *) echo "GPU-1111" ;;
+esac
+exit 0

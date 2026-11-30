@@ -1,0 +1,84 @@
+# Local deployment: control plane, optional HTTPS proxy, optional TURN server.
+#
+# The control plane starts one container per player on the host Docker daemon,
+# so it needs /var/run/docker.sock (that is root-equivalent: only run it on a
+# host you control).
+#
+# Build the worker image first (the control plane launches it, this file does not):
+#   docker build -f Dockerfile.worker -t openplay/worker:latest .
+#
+# Control plane only:      docker compose up -d control-plane
+# With HTTPS:              docker compose --profile https up -d
+# With TURN (WebRTC):      docker compose --profile https up -d coturn
+services:
+  control-plane:
+    build: .
+    image: openplay/control-plane:latest
+    container_name: openplay-control-plane
+    env_file: .env
+    environment:
+      PUBLIC_HOST_IP: ${PUBLIC_HOST_IP:-127.0.0.1}
+      CLOUD_WORKER_IMAGE: ${CLOUD_WORKER_IMAGE:-openplay/worker:latest}
+      # A containerised control plane cannot see the host's nvidia-smi, so GPU
+      # pinning needs the UUIDs passed in explicitly.
+      WORKER_GPU_IDS: ${WORKER_GPU_IDS:-}
+      # auto (NVIDIA, else /dev/dri, else software), or a forced mode.
+      WORKER_GPU_MODE: ${WORKER_GPU_MODE:-auto}
+      CLOUD_WORKER_IMAGE_EGL: ${CLOUD_WORKER_IMAGE_EGL:-openplay/worker-egl:latest}
+      # Last use per player's home volume, kept on a volume so the retention
+      # clock survives recreating this container.
+      VOLUME_USAGE_FILE: /app/state/volume-usage.json
+    ports:
+      - "8000:8000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Lets this container read GPU UUIDs without nvidia-smi (pinning needs them).
+      - /proc/driver/nvidia:/proc/driver/nvidia:ro
+      # Render nodes, so it can detect a Mesa (Intel/AMD) GPU. Without them on
+      # the host, Docker mounts an empty directory and detection says software.
+      - /dev/dri:/dev/dri:ro
+      - openplay_state:/app/state
+    restart: unless-stopped
+
+  # HTTPS in front of the control plane (opt-in profile "https").
+  # Set DOMAIN in .env to a hostname pointing at this box for a trusted
+  # certificate; DOMAIN=localhost uses Caddy's internal CA instead.
+  caddy:
+    image: caddy:2
+    container_name: openplay-caddy
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - control-plane
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # TURN is only used when SELKIES_MODE=webrtc (or a player switches the Selkies
+  # client to WebRTC). The default WebSocket transport needs no TURN.
+  # Set TURN_URL=turn:<this-host-public-ip>:3478 plus the credentials below.
+  coturn:
+    image: coturn/coturn:4.6
+    container_name: openplay-coturn
+    profiles: ["turn"]
+    network_mode: host
+    command:
+      - --lt-cred-mech
+      - --user=${TURN_USER:-openplay}:${TURN_PASS:-change-me}
+      - --realm=openplay.cloud
+      - --no-cli
+      - --fingerprint
+      - --min-port=49160
+      - --max-port=49200
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
+  openplay_state:

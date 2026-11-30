@@ -1,0 +1,17 @@
+# HTTPS for the OpenPlay Cloud control plane.
+#
+# DOMAIN must resolve to this box. With a public hostname Caddy obtains and
+# renews a trusted Let's Encrypt certificate automatically on first start.
+# With DOMAIN=localhost (default) Caddy uses its own internal CA: the phone will
+# warn once, or you can install Caddy's root certificate on the device.
+#
+# Run it with:  docker compose --profile https up -d
+{$DOMAIN:localhost} {
+	encode zstd gzip
+	reverse_proxy control-plane:8000
+
+	log {
+		output stdout
+		format console
+	}
+}

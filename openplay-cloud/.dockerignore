@@ -1,0 +1,16 @@
+# The control-plane build copies three files; everything else is context weight.
+.venv/
+venv/
+.git/
+__pycache__/
+*.py[cod]
+tests/
+*.log
+first-session-*.log
+report.txt
+build-tail.txt
+.env
+openplay_setup.sh
+*.tgz
+openplay-volume-usage.json
+openplay-volume-usage.json.tmp

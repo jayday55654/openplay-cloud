@@ -1,0 +1,65 @@
+# OpenPlay Cloud worker: one player's Steam Big Picture session, streamed by Selkies.
+#
+# One Dockerfile, two bases, picked by the control plane for each session:
+#
+#   nvidia   -> selkies-glx-desktop: its own X.Org server owns one GPU, pinned by UUID
+#   drm      -> selkies-egl-desktop: Mesa drivers through /dev/dri (Intel, AMD, VirGL)
+#   software -> selkies-egl-desktop: Xvfb + LLVMpipe/Lavapipe on the CPU, x264 encode
+#
+# Build both (the GPU-less and Mesa paths only exist on the EGL image: the GLX
+# image ships no Xvfb, so it cannot run without a GPU at all):
+#
+#   docker build -f Dockerfile.worker -t openplay/worker:latest .
+#   docker build -f Dockerfile.worker \
+#     --build-arg BASE_IMAGE=ghcr.io/selkies-project/selkies-egl-desktop:26.04 \
+#     -t openplay/worker-egl:latest .
+#
+# Build from the openplay-cloud folder.
+#
+# NVIDIA: the host needs the NVIDIA Container Toolkit 1.20.1+ and the worker must
+# run with `--gpus`/device requests. An X server owns a GPU, so one GLX worker per
+# GPU; the EGL image is the one that shares a GPU between containers.
+ARG BASE_IMAGE="ghcr.io/selkies-project/selkies-glx-desktop:26.04"
+FROM ${BASE_IMAGE}
+
+# Both Selkies bases end with USER 1000 (the ubuntu desktop user), so every
+# RUN below would otherwise execute unprivileged: apt-get cannot install and
+# chmod cannot touch root-owned files, which fails the build outright. Build as
+# root, then hand the image back as the user the base chose, so the entrypoint
+# and the desktop behave exactly as they do upstream.
+USER root
+
+# 32-bit Mesa/Vulkan plus the software rasterizers, so Steam's 32-bit client and
+# DXVK work on every path above: DXVK needs a 32-bit Vulkan ICD, and the
+# CPU-only path draws through LLVMpipe (GL) and Lavapipe (Vulkan).
+#
+# A base that does not offer these must not break the build: the script installs
+# what it can, records the rest in /usr/local/share/openplay/render-packages.txt
+# and exits 0, so a GPU-only host still gets an image and ./doctor.sh can say
+# exactly what is absent.
+COPY worker/install-render-packages.sh /usr/local/share/openplay/install-render-packages.sh
+RUN chmod 0755 /usr/local/share/openplay/install-render-packages.sh \
+    && /usr/local/share/openplay/install-render-packages.sh \
+    && rm -rf /var/lib/apt/lists/*
+
+# System-wide autostart, not ~/.config/autostart, so it still applies when a
+# volume is mounted over /home/ubuntu to keep Steam logins and games.
+COPY worker/openplay-steam /usr/local/bin/openplay-steam
+COPY worker/openplay-steam.desktop /etc/xdg/autostart/openplay-steam.desktop
+COPY worker/session-error.html /usr/local/share/openplay/session-error.html
+RUN chmod 0755 /usr/local/bin/openplay-steam \
+    && chmod 0644 /etc/xdg/autostart/openplay-steam.desktop /usr/local/share/openplay/session-error.html
+
+# Back to the base image's desktop user (uid 1000); the entrypoint expects it.
+USER 1000
+
+# Sensible defaults; the control plane overrides these per session. Software
+# rendering is not forced here: the control plane sets it only for the CPU path.
+ENV SELKIES_PUBLIC=true \
+    SELKIES_MODE=websockets \
+    SELKIES_ENABLE_HTTPS=false \
+    SELKIES_FRAME_ANCESTORS=* \
+    VIDEO_PORT=DFP \
+    TZ=UTC
+
+EXPOSE 8080

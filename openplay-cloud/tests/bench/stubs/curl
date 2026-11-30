@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+S="${STUB_STATE:?}"
+url=""
+for a in "$@"; do case "$a" in http*) url="$a" ;; esac; done
+case "$url" in
+  */api/health)
+    [ -f "$S/cp_healthy" ] || exit 7
+    printf '{"docker": true, "free_gpus": 1, "active_sessions": 1, "gpu_source": "nvidia-smi"}' ;;
+  */api/session)
+    printf '{"active": true, "stream_url": "http://10.0.0.5:32768", "session_id": "abcdef1234567890ab"}' ;;
+  *) exit 7 ;;
+esac
+exit 0

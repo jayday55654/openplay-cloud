@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0e14" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Ctext x='16' y='22' font-size='14' font-family='sans-serif' font-weight='700' fill='%23ffffff' text-anchor='middle'%3EOP%3C/text%3E%3C/svg%3E" />
+  <title>OpenPlay Cloud</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #151b26;
+      --line: #232c3d;
+      --text: #f4f6fb;
+      --muted: #98a3b8;
+      --blue: #2563eb;
+      --blue-2: #3b82f6;
+      --red: #b91c1c;
+      --green: #34d399;
+      --amber: #fbbf24;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html { -webkit-text-size-adjust: 100%; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background: radial-gradient(1200px 500px at 50% -20%, #1b2740 0%, transparent 65%), var(--bg);
+      color: var(--text);
+      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(145deg, #3b82f6, #1d4ed8);
+      display: grid; place-items: center; font-weight: 800; font-size: 15px;
+    }
+    h1 { font-size: 17px; margin: 0; letter-spacing: -.01em; }
+    .sub { font-size: 12px; color: var(--muted); margin: 1px 0 0; }
+    .pill {
+      font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px;
+      background: #1b2432; border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+    }
+    .pill.live { color: var(--green); border-color: rgba(52, 211, 153, .35); background: rgba(52, 211, 153, .08); }
+
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+    .card h2 { font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 2px 0 10px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    label { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 0 0 5px 2px; }
+    input, select {
+      width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid #283044;
+      background: #10151f; color: #fff; font: inherit; font-size: 16px; outline: none;
+    }
+    input:focus, select:focus { border-color: #3f5fae; }
+    .actions { display: flex; gap: 8px; margin-top: 10px; }
+    button {
+      font: inherit; font-weight: 600; padding: 12px 14px; border-radius: 10px; cursor: pointer;
+      border: 1px solid var(--line); background: #1b2331; color: var(--text);
+      touch-action: manipulation; min-height: 44px;
+    }
+    button:disabled { opacity: .5; }
+    button.primary { background: var(--blue); border-color: var(--blue-2); flex: 1; }
+    button.danger { background: var(--red); border-color: #ef4444; }
+    /* Stop is rare and destructive: quiet until there is something to stop. */
+    button.stop { background: #1b2331; border-color: rgba(239, 68, 68, .5); color: #fca5a5; }
+    button.stop:disabled { opacity: .35; border-color: var(--line); color: var(--muted); }
+    button.wide { width: 100%; }
+    .login { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .field { background: #10151f; border: 1px solid #283044; border-radius: 10px; padding: 8px 10px; }
+    .field span { display: block; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+    .field code { font: 13px ui-monospace, Menlo, monospace; word-break: break-all; }
+    .stage {
+      position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000;
+      border-radius: 14px; overflow: hidden; border: 1px solid var(--line); display: none;
+    }
+    .stage.show { display: block; }
+    iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+    .note { font-size: 12.5px; color: var(--muted); margin: 10px 2px 0; }
+    .note.warn { color: var(--amber); }
+    .dash-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .dash-head h2 { margin: 0; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chip { font-size: 12px; padding: 4px 9px; border-radius: 999px; background: #10151f; border: 1px solid #283044; color: var(--muted); }
+    .chip b { color: var(--text); }
+    .gpu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px; }
+    .gpu { background: #10151f; border: 1px solid #283044; border-radius: 10px; padding: 9px 10px; font-size: 12px; }
+    .gpu.busy { border-color: #3f5fae; }
+    .gpu .name { font-weight: 700; font-size: 12.5px; margin-bottom: 2px; }
+    .gpu .id { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; color: var(--muted); word-break: break-all; }
+    .gpu .state { display: inline-block; margin-top: 5px; font-size: 11px; font-weight: 700; }
+    .gpu .state.free { color: var(--green); }
+    .gpu .state.busy { color: var(--amber); }
+    .bar { height: 5px; background: #1d2534; border-radius: 999px; margin-top: 6px; overflow: hidden; }
+    .bar > i { display: block; height: 100%; background: #3b82f6; }
+    .sess { font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); padding: 6px 0 0; margin-top: 8px; }
+    .sess code { color: var(--text); font-family: ui-monospace, Menlo, monospace; }
+    pre#log {
+      margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: #0e131c;
+      border: 1px solid var(--line); color: #9fb0c9; font: 11.5px/1.5 ui-monospace, Menlo, monospace;
+      max-height: 130px; overflow: auto; white-space: pre-wrap;
+    }
+    .stage-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; z-index: 2; }
+    .tool {
+      width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 10px;
+      background: rgba(11, 14, 20, .72); border: 1px solid rgba(255, 255, 255, .2);
+      color: #fff; font-size: 17px; line-height: 1; backdrop-filter: blur(4px);
+    }
+    /* iPhone Safari has no element fullscreen, so filling the viewport is CSS. */
+    .stage.full {
+      position: fixed; inset: 0; width: 100vw; height: 100dvh; aspect-ratio: auto;
+      border: 0; border-radius: 0; z-index: 60; margin: 0;
+    }
+    body.locked { overflow: hidden; }
+    .banner {
+      border-radius: 12px; padding: 11px 13px; margin: 0 0 10px;
+      font-size: 13px; line-height: 1.45; white-space: pre-wrap;
+    }
+    .banner.error { background: rgba(185, 28, 28, .14); border: 1px solid rgba(239, 68, 68, .45); color: #fecaca; }
+    .banner.info { background: rgba(59, 130, 246, .12); border: 1px solid rgba(59, 130, 246, .4); color: #bfdbfe; }
+    .banner .detail { margin-top: 6px; font-size: 12px; line-height: 1.45; opacity: .8; }
+    .spinner {
+      display: inline-block; width: 13px; height: 13px; margin-right: 8px; vertical-align: -2px;
+      border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff;
+      border-radius: 50%; animation: spin .9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    /* On a phone each field gets the full width: two columns cut the launch
+       picker down to "Big Picture / Stea". */
+    @media (max-width: 559px) {
+      .grid { grid-template-columns: 1fr; }
+      .stage.show { scroll-margin-top: 10px; }
+    }
+    @media (min-width: 700px) {
+      .grid { grid-template-columns: 1.4fr .9fr .9fr; }
+      .login { grid-template-columns: 1fr 1fr auto; align-items: end; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">OP</div>
+      <div>
+        <h1>OpenPlay Cloud</h1>
+        <p class="sub">Your Steam library, streamed</p>
+      </div>
+    </div>
+    <span class="pill" id="statusPill">Idle</span>
+  </header>
+
+  <section class="card">
+    <div class="grid">
+      <div>
+        <label for="tokenInput">Player token</label>
+        <input id="tokenInput" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="demo-user-1" value="demo-user-1" />
+      </div>
+      <div>
+        <label for="profileSelect">Network</label>
+        <select id="profileSelect">
+          <option value="cellular">Mobile data</option>
+          <option value="wifi">Wi-Fi</option>
+        </select>
+      </div>
+      <div>
+        <label for="launchSelect">Launch</label>
+        <select id="launchSelect">
+          <option value="steam://open/bigpicture">Big Picture / SteamOS</option>
+          <option value="steam://open/games">Steam library</option>
+          <option value="steam://open/downloads">Downloads</option>
+        </select>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="openBtn" onclick="startCloudSession()">Open Now</button>
+      <button class="stop" id="stopBtn" onclick="stopCloudSession()" disabled>Stop</button>
+    </div>
+    <p class="note">Each player gets their own container and Steam data. The stream uses the Selkies client served by your GPU worker.</p>
+  </section>
+
+  <section class="card" id="sessionCard" style="display:none">
+    <h2>Your session</h2>
+    <p class="banner" id="sessionBanner" role="status" aria-live="polite" style="display:none"></p>
+    <div id="sessionBody">
+      <div id="sessionDetail" class="note"></div>
+      <div class="login">
+        <div class="field"><span>User</span><code id="streamUser">ubuntu</code></div>
+        <div class="field"><span>Password</span><code id="streamPass">—</code></div>
+        <button class="ghost" id="copyBtn" onclick="copyLogin()">Copy login</button>
+      </div>
+      <div class="actions">
+        <button class="primary" id="openStreamBtn" onclick="openStream()">Open stream</button>
+        <button onclick="showInline()">Show here</button>
+      </div>
+      <p class="note" id="streamNote"></p>
+    </div>
+    <div class="actions" id="retryActions" style="display:none">
+      <button class="primary" onclick="startCloudSession()">Try again</button>
+      <button onclick="dismissSessionCard()">Dismiss</button>
+    </div>
+  </section>
+
+  <div class="stage" id="stage">
+    <iframe id="streamFrame" allow="fullscreen; gamepad; clipboard-read; clipboard-write; autoplay" allowfullscreen></iframe>
+    <div class="stage-tools">
+      <button class="tool" id="expandBtn" onclick="toggleStageFull()" aria-label="Fill the screen">⤢</button>
+      <button class="tool" onclick="hideStage()" aria-label="Close the stream">✕</button>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="dash-head">
+      <h2>GPU dashboard</h2>
+      <button onclick="loadDashboard()">Refresh</button>
+    </div>
+    <div class="chips" id="dashChips"></div>
+    <div class="gpu-grid" id="gpuGrid"></div>
+    <div id="sessionList"></div>
+  </section>
+
+  <div class="actions">
+    <button class="wide" onclick="document.getElementById('log').textContent = ''; log('Log cleared')">Clear log</button>
+  </div>
+
+  <pre id="log"></pre>
+</div>
+
+<script>
+  let session = null;
+  let wakeLock = null;
+  const $ = (id) => document.getElementById(id);
+
+  function log(msg) {
+    const line = `${new Date().toLocaleTimeString()}  ${msg}`;
+    const el = $("log");
+    el.textContent = (line + "\n" + el.textContent).slice(0, 4000);
+  }
+
+  function setPill(text, live) {
+    const pill = $("statusPill");
+    pill.textContent = text;
+    pill.classList.toggle("live", !!live);
+  }
+
+  function authHeaders() {
+    return {
+      "Authorization": "Bearer " + $("tokenInput").value.trim().replace(/\s+/g, ""),
+      "Content-Type": "application/json"
+    };
+  }
+
+  async function callApi(path, body) {
+    const res = await fetch(path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: authHeaders(),
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+    return data;
+  }
+
+  async function copyText(text, button) {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (button) { const old = button.textContent; button.textContent = "Copied"; setTimeout(() => button.textContent = old, 1200); }
+    } catch (err) {
+      log("Copy failed — long-press the password to select it.");
+    }
+  }
+
+  function copyLogin() {
+    if (!session) return;
+    copyText(`${session.stream_user}\n${session.stream_password}`, $("copyBtn"));
+  }
+
+  // --- Session state -------------------------------------------------------
+  function updateCountdown() {
+    if (!session) return;
+    const left = session.expires_at - Date.now() / 1000;
+    const when = left <= 60 ? "less than a minute left" : `${Math.max(1, Math.round(left / 60))} min left`;
+    $("sessionDetail").textContent =
+      `Session ${session.session_id.slice(0, 8)} · ${session.profile} · ${session.transport} · ${when}`;
+  }
+
+  function showBanner(headline, detail, kind) {
+    const banner = $("sessionBanner");
+    banner.className = "banner " + (kind || "info");
+    banner.replaceChildren();
+    const head = document.createElement("div");
+    head.textContent = headline;
+    banner.appendChild(head);
+    // The server's own words go underneath in small type: a phone should not be
+    // met with a Python traceback as its first line.
+    if (detail) {
+      const sub = document.createElement("div");
+      sub.className = "detail";
+      sub.textContent = detail;
+      banner.appendChild(sub);
+    }
+    banner.style.display = "block";
+    $("sessionBody").style.display = "none";
+    $("retryActions").style.display = "flex";
+    $("sessionCard").style.display = "block";
+  }
+
+  function renderSession() {
+    $("sessionBanner").style.display = "none";
+    $("sessionBody").style.display = "block";
+    $("retryActions").style.display = "none";
+    $("streamUser").textContent = session.stream_user;
+    $("streamPass").textContent = session.stream_password;
+    $("streamNote").textContent = "Stream address: " + session.stream_url;
+    $("streamNote").classList.remove("warn");
+    if (location.protocol === "https:" && session.stream_url.startsWith("http:")) {
+      $("streamNote").classList.add("warn");
+      $("streamNote").textContent +=
+        " — this page is HTTPS and the worker is HTTP, so “Show here” is blocked. " +
+        "Use “Open stream”, or set WORKER_TLS=true with real certificates.";
+      log("Mixed content: worker is HTTP, page is HTTPS.");
+    }
+    updateCountdown();
+    $("sessionCard").style.display = "block";
+    $("stopBtn").disabled = false;
+    setPill("Ready", true);
+  }
+
+  function clearStream() {
+    const stage = $("stage");
+    stage.classList.remove("show", "full");
+    document.body.classList.remove("locked");
+    $("expandBtn").textContent = "⤢";
+    $("streamFrame").src = "about:blank";
+    keepAwake(false);
+  }
+
+  function endSession(reason) {
+    session = null;
+    clearStream();
+    setPill("Idle", false);
+    $("stopBtn").disabled = true;
+    showBanner("Your session has ended.", reason, "info");
+    loadDashboard();
+    log("Session ended: " + reason);
+  }
+
+  function dismissSessionCard() {
+    $("sessionCard").style.display = "none";
+  }
+
+  // The server is the authority on whether a session still exists: only it knows
+  // about expiry, a stop from another device, or a worker that died. A phone
+  // that reloaded its tab gets its session back here.
+  async function syncSession() {
+    if (!$("tokenInput").value.trim()) return;
+    try {
+      const data = await callApi("/api/session");
+      if (data.active) {
+        if (!session || session.session_id !== data.session_id) {
+          session = data;
+          renderSession();
+        } else {
+          session.expires_at = data.expires_at;
+          updateCountdown();
+        }
+      } else if (session) {
+        endSession("It expired or was stopped. Start a new one when you are ready.");
+      }
+    } catch (err) {
+      // A wrong token, or a phone that just lost signal: leave the page alone.
+    }
+  }
+
+  // --- The stream ----------------------------------------------------------
+
+  async function startCloudSession() {
+    const openBtn = $("openBtn");
+    openBtn.disabled = true;
+    openBtn.innerHTML = '<span class="spinner"></span>Starting…';
+    setPill("Starting", false);
+    $("sessionBanner").style.display = "none";
+    log("Requesting a cloud GPU slot…");
+
+    try {
+      session = await callApi("/api/session/start", {
+        profile: $("profileSelect").value,
+        launch_target: $("launchSelect").value
+      });
+      renderSession();
+      $("sessionCard").scrollIntoView({ behavior: "smooth", block: "start" });
+      log("Session ready: " + session.stream_url);
+      log(`Log in as ${session.stream_user} with the password shown above.`);
+      loadDashboard();
+    } catch (err) {
+      setPill("Error", false);
+      showBanner("Couldn’t start a session.", err.message, "error");
+      log("Start failed: " + err.message);
+    } finally {
+      openBtn.disabled = false;
+      openBtn.textContent = "Open Now";
+    }
+  }
+
+  function openStream() {
+    if (!session) return;
+    const win = window.open(session.stream_url, "_blank", "noopener");
+    if (!win) log("Popup blocked — allow popups for this site, or tap “Show here”.");
+  }
+
+  function showInline() {
+    if (!session) return;
+    if ($("streamFrame").src !== session.stream_url) $("streamFrame").src = session.stream_url;
+    $("stage").classList.add("show");
+    $("stage").scrollIntoView({ behavior: "smooth", block: "center" });
+    keepAwake(true);
+    log("The stream loads below. If it asks for a login, use the user and password above.");
+  }
+
+  function hideStage() {
+    clearStream();
+  }
+
+  async function toggleStageFull() {
+    const stage = $("stage");
+    const goingFull = !stage.classList.contains("full");
+    stage.classList.toggle("full", goingFull);
+    document.body.classList.toggle("locked", goingFull);
+    $("expandBtn").textContent = goingFull ? "⤡" : "⤢";
+    try {
+      if (goingFull && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      } else if (!goingFull && document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+    } catch (err) {
+      // iPhone Safari has no element fullscreen; the class above still fills it.
+    }
+  }
+
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) {
+      $("stage").classList.remove("full");
+      document.body.classList.remove("locked");
+      $("expandBtn").textContent = "⤢";
+    }
+  });
+
+  // A phone locks its screen mid-stream and the session then looks frozen. Hold
+  // a wake lock while the stream is on screen, and take it back on return.
+  async function keepAwake(on) {
+    try {
+      if (on && "wakeLock" in navigator && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; });
+        log("Keeping the screen awake while you play.");
+      } else if (!on && wakeLock) {
+        await wakeLock.release();
+        wakeLock = null;
+      }
+    } catch (err) {
+      // Low battery or an older browser: not worth interrupting play over.
+    }
+  }
+
+  async function stopCloudSession() {
+    // Only forget the session once the worker is really gone: a stop can fail
+    // when Docker is unreachable, and the stream is still running then.
+    const stopBtn = $("stopBtn");
+    stopBtn.disabled = true;
+    try {
+      const data = await callApi("/api/session/stop", {});
+      clearStream();
+      $("sessionCard").style.display = "none";
+      setPill("Idle", false);
+      session = null;
+      loadDashboard();
+      log(data.status === "stopped" ? `Session ${data.session_id.slice(0, 8)} stopped.` : "No active session.");
+    } catch (err) {
+      setPill("Still running", true);
+      $("streamNote").classList.add("warn");
+      $("streamNote").textContent = err.message;
+      log("Stop failed, the session is still running: " + err.message);
+    } finally {
+      stopBtn.disabled = !session;
+    }
+  }
+
+  // --- GPU dashboard -------------------------------------------------------
+  async function loadDashboard() {
+    try {
+      renderDashboard(await callApi("/api/dashboard"));
+    } catch (err) {
+      $("dashChips").replaceChildren();
+      $("gpuGrid").replaceChildren();
+      const p = document.createElement("p");
+      p.className = "note warn";
+      p.textContent = "Dashboard unavailable: " + err.message;
+      $("sessionList").replaceChildren(p);
+    }
+  }
+
+  function addChip(parent, label, value) {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.append(label + " ");
+    const strong = document.createElement("b");
+    strong.textContent = String(value);
+    chip.appendChild(strong);
+    parent.appendChild(chip);
+  }
+
+  function renderDashboard(data) {
+    const chips = $("dashChips");
+    chips.replaceChildren();
+    addChip(chips, "GPUs", data.capacity.gpu_count);
+    addChip(chips, "Free", data.capacity.free_gpus);
+    addChip(chips, "Sessions", data.capacity.active_sessions + "/" + data.capacity.max_sessions);
+    addChip(chips, "Transport", data.capacity.transport);
+    addChip(chips, "Mode", data.capacity.gpu_mode || "nvidia");
+
+    const grid = $("gpuGrid");
+    grid.replaceChildren();
+    if (!data.gpus.length) {
+      const p = document.createElement("p");
+      p.className = "note";
+      p.textContent =
+        data.capacity.gpu_mode === "software"
+          ? "No GPU: sessions render on the CPU (EGL image, x264). Steam's interface works; games will be slow."
+          : data.capacity.gpu_mode === "drm"
+            ? "No NVIDIA GPU: sessions use the Mesa GPU through /dev/dri."
+            : "No GPUs visible to the control plane. On a containerised control plane, set WORKER_GPU_IDS.";
+      grid.appendChild(p);
+    }
+
+    data.gpus.forEach((gpu) => {
+      const card = document.createElement("div");
+      card.className = "gpu" + (gpu.busy ? " busy" : "");
+
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = gpu.name || "GPU";
+      const id = document.createElement("div");
+      id.className = "id";
+      id.textContent = gpu.id;
+      card.append(name, id);
+
+      if (typeof gpu.utilization_percent === "number") {
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        const fill = document.createElement("i");
+        fill.style.width = Math.max(0, Math.min(100, gpu.utilization_percent)) + "%";
+        bar.appendChild(fill);
+        card.appendChild(bar);
+      }
+
+      const bits = [];
+      if (gpu.memory_used_mb != null && gpu.memory_total_mb) {
+        bits.push((gpu.memory_used_mb / 1024).toFixed(1) + "/" + Math.round(gpu.memory_total_mb / 1024) + " GB");
+      }
+      if (gpu.utilization_percent != null) bits.push(gpu.utilization_percent + "% util");
+      if (gpu.temperature_c != null) bits.push(gpu.temperature_c + "\u00b0C");
+      if (bits.length) {
+        const meta = document.createElement("div");
+        meta.className = "id";
+        meta.textContent = bits.join(" \u00b7 ");
+        card.appendChild(meta);
+      }
+
+      const state = document.createElement("span");
+      state.className = "state " + (gpu.busy ? "busy" : "free");
+      state.textContent = gpu.busy ? "busy" : "free";
+      card.appendChild(state);
+      grid.appendChild(card);
+    });
+
+    const list = $("sessionList");
+    list.replaceChildren();
+    if (!data.sessions.length) {
+      const p = document.createElement("p");
+      p.className = "note";
+      p.textContent = "No active sessions.";
+      list.appendChild(p);
+    }
+    data.sessions.forEach((session) => {
+      const row = document.createElement("div");
+      row.className = "sess";
+      const mins = Math.max(1, Math.round(session.expires_in / 60));
+      row.textContent = session.user + " \u00b7 " + session.profile + " \u00b7 " + mins + " min left \u00b7 ";
+      const code = document.createElement("code");
+      code.textContent = (session.gpu_id || session.gpu_mode || "unpinned").slice(0, 18);
+      row.appendChild(code);
+      list.appendChild(row);
+    });
+  }
+
+  setInterval(() => {
+    if (document.hidden) return;
+    loadDashboard();
+    syncSession();
+  }, 10000);
+
+  // The countdown is display only: ending the session is the server's call, so
+  // a phone whose clock is off cannot decide it is over before it is.
+  setInterval(() => {
+    if (session) updateCountdown();
+  }, 15000);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    loadDashboard();
+    syncSession();
+    if ($("stage").classList.contains("show")) keepAwake(true);
+  });
+
+  // Remember the token on this device
+  const saved = localStorage.getItem("openplay.token");
+  if (saved) $("tokenInput").value = saved;
+  $("tokenInput").addEventListener("change", () => {
+    localStorage.setItem("openplay.token", $("tokenInput").value.trim());
+    // Whatever was on screen belonged to the previous player.
+    session = null;
+    clearStream();
+    $("sessionCard").style.display = "none";
+    $("stopBtn").disabled = true;
+    setPill("Idle", false);
+    loadDashboard();
+    syncSession();
+  });
+
+  loadDashboard();
+  syncSession();
+  log("OpenPlay Cloud ready. Enter a token and tap Open Now.");
+</script>
+</body>
+</html>

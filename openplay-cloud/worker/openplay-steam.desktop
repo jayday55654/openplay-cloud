@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Steam Big Picture
+Comment=OpenPlay Cloud session launcher
+Exec=/usr/local/bin/openplay-steam
+TryExec=/usr/local/bin/openplay-steam
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+X-GNOME-Autostart-enabled=true
+# Phase 2 starts after the desktop shell is up, so the display and session bus
+# are ready (KDE reads this; other desktops ignore it).
+X-KDE-autostart-phase=2
+X-KDE-autostart-after=panel

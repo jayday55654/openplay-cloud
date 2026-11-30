@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenPlay Cloud — Steam did not start</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: radial-gradient(1200px 600px at 50% -10%, #1b2740 0%, #0b0e14 60%);
+      color: #f4f6fb;
+      font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    main { max-width: 720px; }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: #fbbf24;
+      border: 1px solid rgba(251, 191, 36, .35);
+      background: rgba(251, 191, 36, .08);
+      border-radius: 999px;
+      padding: 5px 12px;
+      margin-bottom: 18px;
+    }
+    h1 { font-size: 30px; line-height: 1.2; margin: 0 0 12px; letter-spacing: -.02em; }
+    p { color: #98a3b8; margin: 0 0 16px; }
+    ul { color: #98a3b8; margin: 0 0 20px; padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    code {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 14px;
+      color: #f4f6fb;
+      background: #151b26;
+      border: 1px solid #232c3d;
+      border-radius: 6px;
+      padding: 2px 6px;
+    }
+    .foot { font-size: 13px; color: #6f7a8c; border-top: 1px solid #232c3d; padding-top: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="badge">Session started, Steam did not</div>
+    <h1>Your GPU session is up, but Steam could not launch.</h1>
+    <p>
+      This is OpenPlay Cloud's fallback screen. The worker, the display and the
+      stream are working; only the Steam client failed to start.
+    </p>
+    <ul>
+      <li>Steam may still be updating on its first run — press Stop and Open Now again.</li>
+      <li>The worker log inside this session is <code>/tmp/openplay-steam.log</code>.</li>
+      <li>On the host, <code>docker logs &lt;worker&gt;</code> shows the same lines.</li>
+      <li>If it repeats, run <code>./doctor.sh</code> on the GPU box for a diagnosis.</li>
+    </ul>
+    <p class="foot">
+      Nothing here is a browser problem: close this tab and the session keeps
+      running until it expires or you press Stop.
+    </p>
+  </main>
+</body>
+</html>
