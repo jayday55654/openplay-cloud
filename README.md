@@ -79,7 +79,7 @@ out: the desktop user's uid, the launcher, autostart and fallback page, the
 stream defaults, a Steam binary, Xvfb on the path that needs it, a video encoder,
 and the render and Vulkan packages, and that the video encoder is really there.
 Those bases ship pixelflux with libx264, libvpx and SVT-AV1 bundled, so the app's
-Video setting offers H.264 (the default, because iPhones decode it in hardware),
+Video setting offers H.264 (the default, because phones decode it in hardware),
 VP9, VP8 and JPEG. What is **not** verified here:
 live streaming and real playback of a session, which need a physical GPU, and
 the DRM path, which needs an AMD, Intel or virtual GPU. Treat a first run as

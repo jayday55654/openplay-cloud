@@ -93,9 +93,9 @@ ENCODER_MENUS = {
     "jpeg": "jpeg",
     "auto": "",
 }
-# H.264 on a phone: every iPhone decodes it in hardware, which is what a phone
-# with a small battery and a slow radio wants. VP9 is smaller at the same quality,
-# so it stays one tap away in the app and in the stream client's sidebar.
+# H.264 on a phone: phones decode it in hardware, which is what a device with a
+# small battery and a slow radio wants. VP9 is smaller at the same quality, so it
+# stays one tap away in the app and in the stream client's sidebar.
 MOBILE_ENCODER = "h264"
 
 

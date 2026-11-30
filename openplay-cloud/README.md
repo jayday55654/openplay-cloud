@@ -136,7 +136,7 @@ worker's login.
 | `SELKIES_ENCODER` | the player's **Video** choice as an allowed list whose first item is the default (`h264` → `h264enc,vp9enc,vp8enc,jpeg`); `WORKER_ENCODER`, when set, locks one encoder for every session; `auto` leaves the image's own menu |
 
 Players choose the video codec in the app's **Video** setting: `h264` (the
-default, because every iPhone decodes it in hardware), `vp9` (sharper at the same
+default, because phones decode it in hardware), `vp9` (sharper at the same
 bitrate), `vp8` (lighter to encode) or `jpeg` (last resort). The choice becomes
 Selkies' allowed list, with the chosen codec first as the default and the rest
 still selectable in the stream client's own sidebar; Selkies drops anything the

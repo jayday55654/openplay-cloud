@@ -174,7 +174,7 @@
       <div>
         <label for="encoderSelect">Video</label>
         <select id="encoderSelect">
-          <option value="h264" selected>H.264 — best for iPhones</option>
+          <option value="h264" selected>H.264 — best on most phones</option>
           <option value="vp9">VP9 — sharper, a little heavier</option>
           <option value="vp8">VP8 — lightest to encode</option>
           <option value="jpeg">JPEG — last resort</option>
@@ -187,7 +187,7 @@
       <button class="stop" id="stopBtn" onclick="stopCloudSession()" disabled>Stop</button>
     </div>
     <p class="note">Each player gets their own container and Steam data. The stream uses the Selkies client served by your GPU worker.</p>
-    <p class="note">Video: H.264 unless you pick otherwise — every iPhone decodes it in hardware, which saves battery on the move. VP9 looks sharper for the same data on phones that handle it; both stay available in the stream's own menu.</p>
+    <p class="note">Video: H.264 unless you pick otherwise — phones decode it in hardware, which saves battery on the move. VP9 looks sharper for the same data on devices that handle it; both stay available in the stream's own menu.</p>
   </section>
 
   <section class="card" id="sessionCard" style="display:none">
