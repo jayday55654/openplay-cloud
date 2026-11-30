@@ -27,7 +27,7 @@ Three rendering paths, chosen automatically:
 | --- | --- | --- |
 | `nvidia` | an NVIDIA GPU and `nvidia-container-toolkit` | `selkies-glx-desktop` |
 | `drm` | `/dev/dri/renderD*` (Intel, AMD, VirGL/Venus) | `selkies-egl-desktop` |
-| `software` | nothing beyond a CPU | `selkies-egl-desktop`, LLVMpipe + x264 |
+| `software` | nothing beyond a CPU | `selkies-egl-desktop`, LLVMpipe + VP8/VP9 |
 
 ## What runs where
 
@@ -72,8 +72,15 @@ session, volume and page checks in `openplay-cloud/tests/`) plus
 root and hands the image back to the desktop user. On every push and pull
 request, [`.github/workflows/checks.yml`](.github/workflows/checks.yml) runs all
 of it in a clean checkout, ending with an installer round-trip that boots the
-app and asks it for health. What is **not** verified here:
-the worker image build
-and live streaming, which need Docker and a physical GPU, and the DRM path,
-which needs an AMD, Intel or virtual GPU. Treat a first run as the real test and
-let `./doctor.sh` and `./status.sh` report what your hardware does.
+app and asks it for health.
+[`.github/workflows/worker-image.yml`](.github/workflows/worker-image.yml)
+builds the worker image on a runner from both Selkies bases and checks what came
+out: the desktop user's uid, the launcher, autostart and fallback page, the
+stream defaults, a Steam binary, Xvfb on the path that needs it, a video encoder,
+and the render and Vulkan packages. Those bases carry VP8/VP9 (`libgstvpx`) and
+no H.264 encoder, which is why the encoder is left to Selkies' own choice rather
+than pinned. What is **not** verified here:
+live streaming and real playback of a session, which need a physical GPU, and
+the DRM path, which needs an AMD, Intel or virtual GPU. Treat a first run as
+the real test and let `./doctor.sh` and `./status.sh` report what your hardware
+does.
