@@ -66,7 +66,7 @@ while [ "$#" -gt 0 ]; do
       shift
       # One or more names, up to the next option: an upgrade usually has several.
       while [ "$#" -gt 0 ] && [ "${1#-}" = "$1" ]; do
-        REPLACE_LIST="$REPLACE_LIST $1"
+        REPLACE_LIST="$REPLACE_LIST ${1#./}"
         shift
       done
       [ -n "$REPLACE_LIST" ] || die "--replace needs a file name"
@@ -132,6 +132,15 @@ tar -xJf "$TMP/payload.tgz" -C "$TMP" 2>/dev/null ||
 [ -f "$TMP/MANIFEST" ] || die "the payload has no manifest; copy this file again"
 [ -d "$TMP/files" ] || die "the payload has no files; copy this file again"
 
+# A name under --replace that this installer does not ship would otherwise be
+# ignored in silence, and the old copy would stay behind after "replacing" it.
+if [ -n "$REPLACE_LIST" ]; then
+  for want in $REPLACE_LIST; do
+    cut -f2 "$TMP/MANIFEST" | grep -qxF "$want" ||
+      die "--replace: this installer has no $want (run --check to see the file names)"
+  done
+fi
+
 if [ -z "$DEST" ]; then
   if [ -f ./main.py ] || [ -f ./openplay_master.sh ]; then
     DEST="$PWD"
@@ -140,6 +149,9 @@ if [ -z "$DEST" ]; then
   fi
 fi
 DEST="${DEST%/}"
+if [ -n "$DEST" ] && [ -e "$DEST" ] && [ ! -d "$DEST" ]; then
+  die "--dest $DEST is a file, not a directory"
+fi
 
 printf 'openplay: %s into %s\n' "$([ "$MODE" = "check" ] && echo 'checking' || echo 'installing')" "$DEST"
 
@@ -148,6 +160,7 @@ unchanged=0
 kept=0
 replaced=0
 INSTALLED_LIST=""
+REPLACED_LIST=""
 KEPT_LIST=""
 OLD_LIST=""
 
@@ -167,6 +180,7 @@ while IFS='	' read -r want_hash rel; do
       continue
     fi
     if wanted "$rel"; then
+      REPLACED_LIST="$REPLACED_LIST $rel"
       if [ "$MODE" = "check" ]; then
         printf '  would replace %s\n' "$rel"
         replaced=$((replaced + 1))
@@ -206,6 +220,11 @@ if [ "$MODE" = "check" ]; then
 fi
 
 printf 'added %d, replaced %d, unchanged %d, kept your own %d\n' "$installed" "$replaced" "$unchanged" "$kept"
+if [ "$replaced" -gt 0 ]; then
+  for rel in $REPLACED_LIST; do
+    printf '  replaced %s (now the shipped copy)\n' "$rel"
+  done
+fi
 if [ "$kept" -gt 0 ]; then
   for rel in $KEPT_LIST; do
     printf '  kept   %s (differs from the shipped copy)\n' "$rel"

@@ -595,7 +595,11 @@ else
 fi
 
 # --- 8. Live session: why is the stream black? ------------------------------
-section "8. Live session / black stream"
+# The header is deliberately plain and always printed, so this works whatever
+# else changed:
+#   ./doctor.sh | sed -n '/Live session/,$p'
+section "8. Live session"
+info "why the stream is black, when a session is running"
 
 # The control plane is named openplay-control-plane and sorts before every
 # openplay-<session> worker, so `--filter name=openplay- | head -1` picked the
