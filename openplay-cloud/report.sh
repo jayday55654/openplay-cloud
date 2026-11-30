@@ -105,11 +105,23 @@ else
   printf 'docker is not available here\n'
 fi
 
-rule "worker launcher"
-WORKER="$("$DOCKER_BIN" ps --filter name=openplay- --format '{{.Names}}' 2>/dev/null |
-  grep -v 'control-plane' | head -1)"
+rule "worker"
+# The worker, by its label: openplay-control-plane sorts before every
+# openplay-<session> container, so a name filter with head -1 picks the control
+# plane and reports its logs as if they were the session's.
+WORKER="$("$DOCKER_BIN" ps --filter label=openplay.session --format '{{.Names}}' 2>/dev/null | head -1)"
+[ -n "$WORKER" ] || WORKER="$("$DOCKER_BIN" ps --format '{{.Names}}' 2>/dev/null |
+  grep -E '^openplay-[0-9a-f]{12}$' | head -1 || true)"
+# A session container is always openplay-<12 hex chars>: never the control plane.
+printf '%s' "$WORKER" | grep -qE '^openplay-[0-9a-f]{12}$' || WORKER=""
 if [ -n "$WORKER" ]; then
   printf 'worker: %s\n' "$WORKER"
+  ENCODER="$("$DOCKER_BIN" inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$WORKER" 2>/dev/null |
+    grep '^SELKIES_ENCODER=' | head -1 || true)"
+  # No apostrophe inside ${VAR:-...}: bash treats it as an unterminated quote.
+  printf '  %s\n' "${ENCODER:-SELKIES_ENCODER: unset, the image default applies}"
+  "$DOCKER_BIN" exec "$WORKER" python3 -c 'import pixelflux; print(pixelflux.SOFTWARE_ENCODERS)' 2>/dev/null |
+    sed 's/^/  software encoders: /' || true
   "$DOCKER_BIN" exec "$WORKER" tail -6 /tmp/openplay-steam.log 2>/dev/null | sed 's/^/  /'
 else
   printf 'no worker container running\n'

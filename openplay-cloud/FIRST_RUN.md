@@ -117,7 +117,7 @@ Split the problem: is the client failing to load, or loading with no video?
 
 | Check | Command / action |
 | --- | --- |
-| Is the worker running? | `docker ps --filter name=openplay-` |
+| Is the worker running? | `docker ps --filter label=openplay.session` |
 | Does the URL answer from the host? | `curl -I http://127.0.0.1:<host_port>/` |
 | From the phone's network? | open `http://<PUBLIC_HOST_IP>:<host_port>/` in the phone browser |
 | Wrong address? | session card's URL must contain `PUBLIC_HOST_IP`, not `127.0.0.1` |
@@ -130,7 +130,10 @@ Split the problem: is the client failing to load, or loading with no video?
 Run these inside the worker (replace the name):
 
 ```bash
-C=$(docker ps --filter name=openplay- --format '{{.Names}}' | head -1)
+# The worker, not the control plane: the control plane sorts first by name, so
+# select by the label every worker carries.
+C=$(docker ps --filter label=openplay.session --format '{{.Names}}' | head -1)
+[ -n "$C" ] || C=$(docker ps --format '{{.Names}}' | grep -E '^openplay-[0-9a-f]{12}$' | head -1)
 
 docker exec "$C" nvidia-smi                     # GPU visible to the session?
 docker exec "$C" pgrep -af steam                # did Steam start?

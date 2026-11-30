@@ -561,7 +561,12 @@ if [ "$DOCKER_OK" != "1" ]; then
 elif [ "$PIN_SKIP" = "1" ]; then
   :
 else
-  CONTAINERS="$("$DOCKER_BIN" ps --filter name=openplay- --format '{{.Names}}' 2>/dev/null | sed '/^$/d')"
+  # Workers carry the openplay.session label; the openplay-<12 hex> name shape is
+  # the fallback. A name filter would also return openplay-control-plane here.
+  CONTAINERS="$("$DOCKER_BIN" ps --filter label=openplay.session --format '{{.Names}}' 2>/dev/null | sed '/^$/d')"
+  [ -n "$CONTAINERS" ] || CONTAINERS="$("$DOCKER_BIN" ps --format '{{.Names}}' 2>/dev/null | sed '/^$/d' || true)"
+  # Keep session containers only: openplay-<12 hex>. That drops the control plane.
+  CONTAINERS="$(printf '%s\n' "$CONTAINERS" | grep -E '^openplay-[0-9a-f]{12}$' || true)"
   if [ -z "$CONTAINERS" ]; then
     info "no running worker (start one, then re-run to check pinning and diagnose a black stream)"
   else
@@ -592,9 +597,19 @@ fi
 # --- 8. Live session: why is the stream black? ------------------------------
 section "8. Live session / black stream"
 
+# The control plane is named openplay-control-plane and sorts before every
+# openplay-<session> worker, so `--filter name=openplay- | head -1` picked the
+# control plane and then blamed the session for everything the control plane
+# answered: no Steam process, no GPU node, no desktop. Match the worker label,
+# and fall back to the openplay-<12 hex> name shape.
 CONTAINER=""
 if [ "$DOCKER_OK" = "1" ]; then
-  CONTAINER="$("$DOCKER_BIN" ps --filter name=openplay- --format '{{.Names}}' 2>/dev/null | head -1)"
+  CONTAINER="$("$DOCKER_BIN" ps --filter label=openplay.session --format '{{.Names}}' 2>/dev/null | head -1)"
+  [ -n "$CONTAINER" ] || CONTAINER="$("$DOCKER_BIN" ps --format '{{.Names}}' 2>/dev/null \
+    | grep -E '^openplay-[0-9a-f]{12}$' | head -1 || true)"
+  # A session container is always openplay-<12 hex chars>; anything else that
+  # starts with openplay- (the control plane) is not a session to diagnose.
+  printf '%s' "$CONTAINER" | grep -qE '^openplay-[0-9a-f]{12}$' || CONTAINER=""
 fi
 
 if [ -z "$CONTAINER" ]; then
@@ -603,6 +618,20 @@ if [ -z "$CONTAINER" ]; then
 else
   pass "worker container: $CONTAINER"
   info "$("$DOCKER_BIN" ps --filter "name=$CONTAINER" --format '{{.Names}}  {{.Status}}  {{.Ports}}' 2>/dev/null)"
+
+  # The codec this session was told to use, and the encoders the image really
+  # carries. Video is encoded by pixelflux, not by GStreamer plugins, so the
+  # plugin directory says nothing about H.264 - this is the answer.
+  ENCODER_LINE="$("$DOCKER_BIN" inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER" 2>/dev/null | grep '^SELKIES_ENCODER=' | head -1 || true)"
+  if [ -n "$ENCODER_LINE" ]; then
+    pass "encoder menu: ${ENCODER_LINE#SELKIES_ENCODER=}"
+  else
+    info "no SELKIES_ENCODER set: the image's own menu applies"
+  fi
+  SOFTWARE_ENCODERS="$("$DOCKER_BIN" exec "$CONTAINER" python3 -c 'import pixelflux; print(pixelflux.SOFTWARE_ENCODERS)' 2>/dev/null | head -1 || true)"
+  if [ -n "$SOFTWARE_ENCODERS" ]; then
+    info "software encoders in the image: $SOFTWARE_ENCODERS"
+  fi
 
   if [ "$GPU_MODE" = "software" ]; then
     info "CPU session: no GPU device is expected inside $CONTAINER"

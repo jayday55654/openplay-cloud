@@ -98,6 +98,25 @@ expect "7 one line"        1 "$(lines "$OUT")"
 expect "7 run text"        "RUN: ./doctor.sh --fix   # WORKER_SHM=1g is below 2g" "$OUT"
 expect "7 doctor not run"  "0" "$(cat $WORK/state/doctor.calls 2>/dev/null || echo 0)"
 
+# --- case 8: the worker is picked by label, never by "first name that matches"
+# The bug this guards: `docker ps --filter name=openplay- | head -1` returns
+# openplay-control-plane, because it sorts before every openplay-<session>. The
+# doctor then reported the control plane as the session that had no Steam, no
+# GPU node and no desktop.
+for script in doctor.sh report.sh; do
+  expect "8 $script asks for the worker label" "yes" \
+    "$(grep -q 'filter label=openplay.session' "$APP/$script" && echo yes || echo no)"
+  # Comments may name the old pattern; only executable lines count.
+  expect "8 $script never head-1s the name filter" "0" \
+    "$(grep -v '^[[:space:]]*#' "$APP/$script" | grep -c -- '--filter name=openplay-.*head -1' || true)"
+  expect "8 $script rejects non-session containers" "yes" \
+    "$(grep -q "grep -qE '\^openplay-\[0-9a-f\]{12}\$'" "$APP/$script" && echo yes || echo no)"
+done
+expect "8 a worker name matches the fallback" "yes" \
+  "$(printf 'openplay-0123456789ab\n' | grep -qE '^openplay-[0-9a-f]{12}$' && echo yes || echo no)"
+expect "8 the control plane does not" "no" \
+  "$(printf 'openplay-control-plane\n' | grep -qE '^openplay-[0-9a-f]{12}$' && echo yes || echo no)"
+
 echo "---"
 echo "passed $ok, failed $bad"
 [ "$bad" -eq 0 ]
