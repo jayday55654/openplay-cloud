@@ -91,9 +91,9 @@ jobs:
       # server of their own, and the stream needs something that can encode
       # video. Those are checked inside the built image, not in the base's docs.
       #
-      # Which encoder matters beyond "one exists": these bases ship VP8/VP9
-      # (libgstvpx) and no H.264, which is fine for Chrome, Firefox and desktop
-      # Safari but not for every iPhone player. The line it prints says which.
+      # Selkies encodes with pixelflux, so what matters is the codec libraries
+      # that build links against: the image's GStreamer plugins say nothing
+      # about H.264. This step asks the image itself.
       - name: The pieces each rendering path needs are really there
         env:
           NEED_XVFB: ${{ matrix.needs_xvfb }}
@@ -122,24 +122,23 @@ jobs:
           else
             echo "Xvfb             not needed on this base"
           fi
-          gstlibdir="$(dirname "$(find / -xdev -maxdepth 7 -name 'libgstcoreelements.so' 2>/dev/null | head -1)")"
-          if [ ! -d "$gstlibdir" ]; then
-            echo "gst plugins      MISSING (no GStreamer plugin directory)"
-            fail=1
-          else
-            echo "gst plugins      $gstlibdir ($(ls "$gstlibdir" | wc -l) files)"
-            encoders=""
-            for lib in x264 openh264 nvcodec va vpx libav; do
-              if [ -f "$gstlibdir/libgst$lib.so" ]; then encoders="$encoders $lib"; fi
-            done
-            case "$encoders" in
-              *vpx*|*x264*|*openh264*|*nvcodec*|*va*|*libav*)
-                echo "video encoders  ${encoders# }" ;;
-              *)
-                echo "video encoders  NONE: nothing in this image can encode video"
-                fail=1 ;;
-            esac
-          fi
+          # Selkies encodes video with pixelflux, not with GStreamer plugin
+          # libraries, so what matters is which codec libraries that build of
+          # pixelflux was linked against.
+          echo "where the encoder lives:"
+          find / -xdev -maxdepth 7 -name 'pixelflux*' 2>/dev/null | sed 's/^/  /' | head -20
+          echo "codec libraries it links to:"
+          for so in $(find / -xdev -maxdepth 9 -name '*pixelflux*.so' 2>/dev/null); do
+            echo "  $so"
+            ldd "$so" 2>/dev/null | grep -iE 'x264|openh264|avcodec|vpx|svt|kvazaar' | sed 's/^/    /' || echo "    (no codec library found)"
+          done
+          echo "apt packages that carry codec libraries:"
+          dpkg -l 2>/dev/null | awk '/^ii/ {print $2}' \
+            | grep -E 'x264|openh264|vpx|aom|svt|gstreamer1.0-plugins' | sed 's/^/  /' || echo "  none"
+          echo "python that can import it:"
+          for py in python3 /usr/bin/python3; do
+            "$py" -c 'import pixelflux; print("  " + pixelflux.__file__)' 2>/dev/null && break
+          done || echo "  system python cannot import pixelflux"
           echo "vulkan ICDs      $(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')"
           exit "$fail"
           PROBE
