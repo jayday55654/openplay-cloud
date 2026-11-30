@@ -1,0 +1,92 @@
+name: worker image
+
+# The worker image is the one piece the ordinary checks cannot reach: it needs a
+# real Docker daemon and a multi-gigabyte Selkies base. This builds it on a
+# runner, once per base, and inspects what came out.
+
+on:
+  push:
+    paths:
+      - openplay-cloud/Dockerfile.worker
+      - openplay-cloud/worker/**
+      - .github/workflows/worker-image.yml
+  pull_request:
+    paths:
+      - openplay-cloud/Dockerfile.worker
+      - openplay-cloud/worker/**
+      - .github/workflows/worker-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: nvidia (GLX base)
+            base: ghcr.io/selkies-project/selkies-glx-desktop:26.04
+            tag: openplay/worker:ci
+          - name: drm and software (EGL base)
+            base: ghcr.io/selkies-project/selkies-egl-desktop:26.04
+            tag: openplay/worker-egl:ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make room for a multi-gigabyte base image
+        run: |
+          set -eux
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /usr/local/share/boost /usr/lib/jvm \
+                      /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune -af || true
+          df -h /
+
+      - name: Build from ${{ matrix.base }}
+        working-directory: openplay-cloud
+        run: |
+          set -euo pipefail
+          docker build -f Dockerfile.worker \
+            --build-arg BASE_IMAGE=${{ matrix.base }} \
+            --tag ${{ matrix.tag }} \
+            --progress plain .
+          docker image inspect ${{ matrix.tag }} \
+            --format 'user={{.Config.User}} size={{.Size}}'
+
+      - name: The image is still the desktop user's image
+        run: |
+          set -euo pipefail
+          user=$(docker run --rm --entrypoint /bin/sh ${{ matrix.tag }} -c 'id -u')
+          echo "runs as uid $user"
+          test "$user" = "1000"
+
+      - name: It carries the launcher, the autostart and the fallback page
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint /bin/sh ${{ matrix.tag }} -c '
+            set -eu
+            test -x /usr/local/bin/openplay-steam
+            bash -n /usr/local/bin/openplay-steam
+            test -s /etc/xdg/autostart/openplay-steam.desktop
+            test -s /usr/local/share/openplay/session-error.html
+            test "$(printenv SELKIES_PUBLIC)" = "true"
+            test "$(printenv VIDEO_PORT)" = "DFP"
+            echo "launcher, autostart and stream defaults are in place"
+          '
+
+      - name: Say what the image can render with
+        run: |
+          docker run --rm --entrypoint /bin/sh ${{ matrix.tag }} -c '
+            cat /usr/local/share/openplay/render-packages.txt || echo "no render-packages report"
+            ls /usr/share/vulkan/icd.d 2>/dev/null || true
+          '
