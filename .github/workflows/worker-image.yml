@@ -88,12 +88,13 @@ jobs:
 
       # A build that succeeds can still be an image no player can use: the
       # launcher needs a Steam binary, the DRM and software paths need a display
-      # server of their own, and the stream needs something that can encode
-      # video. Those are checked inside the built image, not in the base's docs.
+      # server of their own, and the stream needs an H.264 encoder it can
+      # actually run. Those are checked inside the built image, not in the
+      # base's docs.
       #
-      # Selkies encodes with pixelflux, so what matters is the codec libraries
-      # that build links against: the image's GStreamer plugins say nothing
-      # about H.264. This step asks the image itself.
+      # Selkies encodes with pixelflux, so the image's GStreamer plugins say
+      # nothing about H.264 - an earlier version of this job looked there and
+      # concluded the wrong thing. This asks pixelflux itself.
       - name: The pieces each rendering path needs are really there
         env:
           NEED_XVFB: ${{ matrix.needs_xvfb }}
@@ -123,10 +124,9 @@ jobs:
             echo "Xvfb             not needed on this base"
           fi
           # H.264 is the default codec for phones, so it is a hard requirement:
-          # the image must carry an H.264 encoder that actually loads. Selkies
-          # encodes with pixelflux, whose wheel bundles libx264 - nothing in the
-          # GStreamer plugin directory says anything about what this runtime
-          # encodes, which is how an earlier check got this wrong.
+          # the image must carry an H.264 encoder it can really run. Selkies
+          # encodes with pixelflux, whose wheel bundles libx264, so the library
+          # is evidence and pixelflux's own report is the verdict.
           so="$(find / -xdev -maxdepth 9 -name 'pixelflux.cpython-*.so' 2>/dev/null | head -1)"
           if [ -z "$so" ]; then
             echo "pixelflux        MISSING (no video encoder in this image)"
@@ -134,9 +134,13 @@ jobs:
           else
             echo "pixelflux        $so"
             ldd "$so" | grep -E 'libx264|libvpx|libSvtAv1Enc' | sed 's/^/  /' || true
-            python3 -c "import ctypes, glob, sys; libs = glob.glob('/usr/local/lib/python3.*/dist-packages/pixelflux.libs/libx264-*.so*'); libs or (print('h264enc          MISSING: no libx264 in the pixelflux wheel'), sys.exit(1)); lib = ctypes.CDLL(libs[0]); openers = [n for n in dir(lib) if n.startswith('x264_encoder_open')]; openers or (print('h264enc          MISSING: libx264 exposes no encoder entry point'), sys.exit(1)); print('h264enc          loads %s and exposes %s' % (libs[0].rsplit('/', 1)[-1], openers[0]))" || fail=1
-            python3 -c "import pixelflux; print('pixelflux        imports')" 2>/dev/null \
-              || echo "  (the system python cannot import it; the stream runs on its own interpreter)"
+            # pixelflux.SOFTWARE_ENCODERS is what Selkies itself asks at startup
+            # to decide which encoders it offers, so it is the honest check: it
+            # reports the software encoder this build can actually run, not a
+            # library that merely happens to be installed.
+            python3 -c "import pixelflux, sys; enc = dict(pixelflux.SOFTWARE_ENCODERS); codec = enc.get('h264'); print('h264enc          %s (software encoders: %s)' % (codec or 'MISSING', enc)); sys.exit(0 if codec in ('x264', 'openh264') else 1)" || fail=1
+            python3 -c "import pixelflux; print('  hardware encoders on renderD128:', pixelflux.hardware_encoders('/dev/dri/renderD128'))" 2>/dev/null \
+              || echo "  (no hardware encoder on this host, so H.264 runs on the CPU)"
           fi
           echo "vulkan ICDs      $(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')"
           exit "$fail"
