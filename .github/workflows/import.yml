@@ -22,7 +22,7 @@ jobs:
 
       - name: Fetch the snapshot and prove it is the intended one
         env:
-          SNAPSHOT_URL: https://tmpfiles.org/dl/wfAKYPYjtZ1c/openplay-cloud-github.zip
+          SNAPSHOT_URL: https://openplay-source-snapshot-zdfvs1-preview.freebuff.site/openplay-cloud-github.zip
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/source.zip "$SNAPSHOT_URL"
