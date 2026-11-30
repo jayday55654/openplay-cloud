@@ -256,9 +256,9 @@ if [ "$GPU_MODE" = "drm" ]; then
     fi
     if command -v vainfo >/dev/null 2>&1; then
       if vainfo 2>/dev/null | grep -qE 'VAProfileH264.*VAEntrypointEnc'; then
-        info "the host has VA-API H.264 encode, but these worker images carry no VA-API encoder: sessions stream VP9/VP8"
+        info "the host has VA-API H.264 encode; the worker also encodes H.264 in software (libx264 in pixelflux)"
       else
-        info "no VA-API H.264 encode entrypoint: the worker streams VP9/VP8 on the CPU"
+        info "no VA-API H.264 encode entrypoint: the worker encodes H.264 with libx264 on the CPU"
       fi
     else
       info "install vainfo (or run ./gpu_bootstrap.sh) to test VA-API encoding"
@@ -269,7 +269,7 @@ if [ "$GPU_MODE" = "drm" ]; then
   fi
 elif [ "$GPU_MODE" = "software" ]; then
   warn "no NVIDIA GPU and no node in $DRM_DEVICE_DIR: sessions render on the CPU"
-  info "The EGL image draws with LLVMpipe/Lavapipe and encodes VP9/VP8 with libgstvpx."
+  info "The EGL image draws with LLVMpipe/Lavapipe and encodes H.264 with libx264 (bundled in pixelflux)."
   info "Steam's interface works; games will be slow. Plug in a GPU to change that."
 fi
 

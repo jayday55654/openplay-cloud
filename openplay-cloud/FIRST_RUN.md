@@ -164,8 +164,9 @@ this stack:
    failed on every attempt: read `docker exec "$C" tail -20 /tmp/openplay-steam.log`
    (first-run updates, disk space and the Steam runtime are the usual causes).
 6. **Encoder failure.** Stop the session and restart it with another Video
-   setting (VP9 → VP8 → JPEG). If JPEG works and the others do not, the video
-   encoder is the problem, not the GPU driver: these images encode in software.
+   setting (H.264 → VP9 → JPEG). If JPEG works and the others do not, the video
+   encoder is the problem, not the GPU driver: the image encodes with the
+   libraries bundled in pixelflux, on the CPU unless the GPU provides NVENC.
 7. **Desktop crashes right after connecting.** Check `docker logs` for browser or
    Plasma OOM messages: `shm_size` must stay at `2g` (`WORKER_SHM`).
 8. **Video arrives but is frozen.** Lower the frame rate or resolution in the

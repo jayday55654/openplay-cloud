@@ -78,22 +78,25 @@ DRM_DEVICE_DIR = Path(os.getenv("DRM_DEVICE_DIR", "/dev/dri"))
 # deployment-wide setting, when set, locks one encoder for every session instead.
 WORKER_ENCODER = os.getenv("WORKER_ENCODER", "").strip()
 
-# What a player can pick, and what each choice tells Selkies. Each value is a
-# menu, not a single name: Selkies tries them in order, so a browser that cannot
-# decode the first still gets a picture from the next one.
+# What a player can pick. Selkies reads SELKIES_ENCODER as an allowed list whose
+# first item is the default: the player can still switch among the rest in the
+# stream client's own sidebar, and Selkies drops any this host cannot serve.
 #
-# There is no H.264 entry because these worker images carry no H.264 encoder at
-# all: the built images ship libgstvpx (VP8/VP9) and jpeg, and nothing else that
-# encodes video. Offering "h264" here would start a worker that streams nothing.
+# These are Selkies' codec names, not GStreamer element names. Video is encoded
+# by pixelflux, and the base images ship it with libx264, libvpx and SVT-AV1
+# bundled, so H.264 is available in every image. That is also why the old habit
+# of looking for a GStreamer x264 plugin said the wrong thing about this runtime.
 ENCODER_MENUS = {
-    "vp9": "vp9enc,vp8enc,jpeg",
-    "vp8": "vp8enc,jpeg",
+    "h264": "h264enc,vp9enc,vp8enc,jpeg",
+    "vp9": "vp9enc,h264enc,vp8enc,jpeg",
+    "vp8": "vp8enc,h264enc,vp9enc,jpeg",
     "jpeg": "jpeg",
     "auto": "",
 }
-# Best picture per bit, and the default on a phone: VP9 is what current mobile
-# browsers decode best for the same bandwidth.
-MOBILE_ENCODER = "vp9"
+# H.264 on a phone: every iPhone decodes it in hardware, which is what a phone
+# with a small battery and a slow radio wants. VP9 is smaller at the same quality,
+# so it stays one tap away in the app and in the stream client's sidebar.
+MOBILE_ENCODER = "h264"
 
 
 def encoder_menu(name: str) -> str:
@@ -830,9 +833,9 @@ def worker_environment(
         env["MESA_LOADER_DRIVER_OVERRIDE"] = WORKER_MESA_DRIVER
     if gpu_mode != "nvidia" and WORKER_VK_ICD:
         env["VK_ICD_FILENAMES"] = WORKER_VK_ICD
-    # The player's choice, expanded into a menu so a browser that cannot decode
-    # the first codec still gets the next one. An operator lock wins over it; so
-    # does "auto", which leaves the image's own menu alone.
+    # The player's choice, as an allowed list whose first item is the default.
+    # An operator lock wins over it; so does "auto", which leaves the image's own
+    # menu alone.
     if WORKER_ENCODER:
         env["SELKIES_ENCODER"] = WORKER_ENCODER
     else:
@@ -1015,10 +1018,7 @@ def start_session(req: StartSessionRequest, user_id: str = Depends(get_current_u
     except ValueError:
         raise HTTPException(
             status_code=400,
-            detail=(
-                f"encoder must be one of {', '.join(ENCODER_MENUS)}. "
-                "These worker images carry no H.264 encoder, so h264 is not offered."
-            ),
+            detail=f"encoder must be one of {', '.join(ENCODER_MENUS)}",
         )
 
     with _lock:

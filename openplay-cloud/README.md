@@ -58,7 +58,7 @@ the control plane picks the best acceleration it can find, per session
 | --- | --- | --- |
 | NVIDIA GPU + driver | `nvidia` | GLX image, X server owns one card, sessions pinned by UUID |
 | `/dev/dri/renderD*` | `drm` | EGL image, Mesa (Intel, AMD, VirGL), one shared GPU |
-| neither | `software` | EGL image, Xvfb + LLVMpipe/Lavapipe on the CPU, VP9/VP8 by libgstvpx |
+| neither | `software` | EGL image, Xvfb + LLVMpipe/Lavapipe on the CPU, H.264 by libx264 |
 
 - **NVIDIA** is the fast path: the **NVIDIA Container Toolkit 1.20.1+**, the
   `nvidia` runtime, the normal (not headless) driver, and no desktop/X server on
@@ -133,14 +133,15 @@ worker's login.
 | `LAUNCH_URI` | the `steam://` target chosen in the app |
 | `VIDEO_PORT` | `nvidia` mode only: `DFP` (datacenter) or an empty `DP-*` (consumer) |
 | `LIBGL_ALWAYS_SOFTWARE` / `MESA_LOADER_DRIVER_OVERRIDE` | `software` mode only: `1` / `llvmpipe` |
-| `SELKIES_ENCODER` | the player's **Video** choice, expanded into a fallback menu (`vp9` → `vp9enc,vp8enc,jpeg`); `WORKER_ENCODER`, when set, locks one encoder for every session; `auto` leaves the image's own menu |
+| `SELKIES_ENCODER` | the player's **Video** choice as an allowed list whose first item is the default (`h264` → `h264enc,vp9enc,vp8enc,jpeg`); `WORKER_ENCODER`, when set, locks one encoder for every session; `auto` leaves the image's own menu |
 
-Players choose the video codec in the app's **Video** setting: `vp9` (the
-default, best picture per bit on a phone), `vp8` (lighter to encode) or `jpeg`
-(last resort). Each choice is a menu — VP9 falls back to VP8, then JPEG — so a
-browser that cannot decode the first name still gets a picture. The worker
-images carry no H.264 encoder, so H.264 is not offered: the control plane refuses
-it with a message rather than starting a worker that would stream nothing. Set
+Players choose the video codec in the app's **Video** setting: `h264` (the
+default, because every iPhone decodes it in hardware), `vp9` (sharper at the same
+bitrate), `vp8` (lighter to encode) or `jpeg` (last resort). The choice becomes
+Selkies' allowed list, with the chosen codec first as the default and the rest
+still selectable in the stream client's own sidebar; Selkies drops anything the
+host cannot serve. H.264 is always available: the base images ship pixelflux with
+libx264, libvpx and SVT-AV1 bundled, so nothing extra has to be installed. Set
 `WORKER_ENCODER` only to lock one encoder for a whole deployment.
 
 `STREAM_WIDTH`, `STREAM_HEIGHT` and `STREAM_FPS` set the worker's initial desktop

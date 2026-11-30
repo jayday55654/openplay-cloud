@@ -77,10 +77,10 @@ app and asks it for health.
 builds the worker image on a runner from both Selkies bases and checks what came
 out: the desktop user's uid, the launcher, autostart and fallback page, the
 stream defaults, a Steam binary, Xvfb on the path that needs it, a video encoder,
-and the render and Vulkan packages. Those bases carry VP8/VP9 (`libgstvpx`) and
-no H.264 encoder, so the app's Video setting offers VP9 (the default), VP8 and
-JPEG, each as a fallback menu, and refuses H.264 rather than starting a worker
-that would stream nothing. What is **not** verified here:
+and the render and Vulkan packages, and that the video encoder is really there.
+Those bases ship pixelflux with libx264, libvpx and SVT-AV1 bundled, so the app's
+Video setting offers H.264 (the default, because iPhones decode it in hardware),
+VP9, VP8 and JPEG. What is **not** verified here:
 live streaming and real playback of a session, which need a physical GPU, and
 the DRM path, which needs an AMD, Intel or virtual GPU. Treat a first run as
 the real test and let `./doctor.sh` and `./status.sh` report what your hardware
