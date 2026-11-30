@@ -30,12 +30,12 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Install what the control plane imports
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r openplay-cloud/requirements.txt pyyaml
+          python -m pip install -q --upgrade pip
+          python -m pip install -q -r openplay-cloud/requirements.txt pyyaml
 
       - name: Scripts are intact (syntax, corrupt copies, worker image user switch)
         working-directory: openplay-cloud
@@ -43,7 +43,20 @@ jobs:
 
       - name: Sessions, volumes and the Selkies environment
         working-directory: openplay-cloud
-        run: python tests/leak-check.py
+        run: |
+          set +e
+          python tests/leak-check.py > /tmp/leak.txt 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            echo "--- not passing ---"
+            grep -E '^(FAIL|SKIP)|Error|Traceback' /tmp/leak.txt || true
+            echo "--- last 20 lines ---"
+            tail -20 /tmp/leak.txt
+          else
+            tail -1 /tmp/leak.txt
+          fi
+          exit "$rc"
 
       - name: The operator scripts behave (status.sh)
         working-directory: openplay-cloud
