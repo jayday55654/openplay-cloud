@@ -7,7 +7,7 @@
 #
 #   ./openplay_setup.sh                  # fill in what is missing
 #   ./openplay_setup.sh --check          # say what it would do, write nothing
-#   ./openplay_setup.sh --replace NAME   # put the shipped NAME back
+#   ./openplay_setup.sh --replace NAME.. # put the shipped NAME(s) back
 #   ./openplay_setup.sh --run            # ... then ./openplay_master.sh
 #   ./openplay_setup.sh --launch         # ... then ./openplay_master.sh --launch
 #   ./openplay_setup.sh --dest DIR       # install somewhere else
@@ -63,9 +63,13 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --check) MODE="check"; shift ;;
     --replace)
-      [ "$#" -ge 2 ] || die "--replace needs a file name"
-      REPLACE_LIST="$REPLACE_LIST $2"
-      shift 2
+      shift
+      # One or more names, up to the next option: an upgrade usually has several.
+      while [ "$#" -gt 0 ] && [ "${1#-}" = "$1" ]; do
+        REPLACE_LIST="$REPLACE_LIST $1"
+        shift
+      done
+      [ -n "$REPLACE_LIST" ] || die "--replace needs a file name"
       ;;
     --run) RUN_AFTER=1; shift ;;
     --launch) RUN_AFTER=1; MASTER_ARGS="--launch"; shift ;;
@@ -206,6 +210,10 @@ if [ "$kept" -gt 0 ]; then
   for rel in $KEPT_LIST; do
     printf '  kept   %s (differs from the shipped copy)\n' "$rel"
   done
+  if [ -z "$REPLACE_LIST" ]; then
+    printf 'Take the shipped copies of all of them with:\n  %s --dest %s --replace%s\n' \
+      "${0##*/}" "$DEST" "$KEPT_LIST"
+  fi
 fi
 if [ -n "$OLD_LIST" ]; then
   printf '\nThese look like older copies, and are the ones that cause odd failures:\n'
