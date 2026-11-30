@@ -1,0 +1,22 @@
+name: apply fix patch
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the patch, after checking its hash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/changes.patch https://openplay-source-snapshot-zdfvs1-preview.freebuff.site/changes.patch
+          printf '%s  %s\n' 5ca7ba743e5677d327f09064ea147a2586042e6c2a5710dd9208c5f69383bb16 /tmp/changes.patch | sha256sum -c -
+          git apply --verbose /tmp/changes.patch
+          git config user.name openplay-bot
+          git config user.email bot@users.noreply.github.com
+          git add openplay-cloud
+          git commit -m 'Pick the session container by its label, not the first name that matches'
+          git push
