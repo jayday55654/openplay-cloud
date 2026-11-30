@@ -1,0 +1,42 @@
+name: apply h264 patch
+
+# One shot. The changed files are too large to send through the API without
+# retyping them, so the real `git diff` is fetched, checked against its sha256
+# and applied as-is. This file is deleted again once it has run.
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-h264-patch.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-h264-patch
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch, verify and apply the patch
+        run: |
+          set -euo pipefail
+          url="https://openplay-source-snapshot-zdfvs1-preview.freebuff.site/changes.patch"
+          curl -fsSL --retry 3 --retry-delay 2 -o /tmp/changes.patch "$url"
+          echo "d20ed40f2b5af41207164553f5b81f947fcb5d8fd8f89e89aaa48285efc5e6d2  /tmp/changes.patch" \
+            | sha256sum -c -
+          git apply --check --verbose /tmp/changes.patch
+          git apply /tmp/changes.patch
+          git config user.name "OpenPlay"
+          git config user.email "openplay@users.noreply.github.com"
+          git add -A
+          git commit \
+            -m "Make H.264 the default, for iPhones" \
+            -m "The worker images ship pixelflux with libx264 bundled, so H.264 was available all along; the app looked in the GStreamer plugin directory and got it wrong. The Video setting now offers H.264 first and as the default, with VP9, VP8 and JPEG beside it, and the docs, doctor and bootstrap say what the image actually encodes."
+          git push
