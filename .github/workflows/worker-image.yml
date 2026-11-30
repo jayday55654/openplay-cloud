@@ -122,8 +122,12 @@ jobs:
           echo "gst plugin dirs:"
           find / -xdev -maxdepth 7 -type d -name 'gstreamer-1.0' 2>/dev/null \
             | while read -r d; do echo "  $d ($(ls "$d" | wc -l) files)"; done
-          echo "encoders this image can actually use:"
-          python3 -c "import gi; gi.require_version('Gst', '1.0'); from gi.repository import Gst; Gst.init(None); print('  gstreamer ' + Gst.version_string()); [print('  %-12s %s' % (n, 'yes' if Gst.ElementFactory.find(n) else 'no')) for n in ('x264enc', 'openh264enc', 'vp8enc', 'vp9enc', 'nvh264enc', 'avenc_h264', 'h264enc')]" 2>&1 | sed 's/^/  /'
+          echo "plugin files:"
+          ls /usr/lib/x86_64-linux-gnu/gstreamer-1.0 | sed 's/^/  /'
+          echo "gst tools:"
+          ls /usr/bin/gst* /usr/local/bin/gst* 2>/dev/null | sed 's/^/  /' || echo "  none"
+          echo "how this image starts the stream (first 30 lines of its entrypoint):"
+          sed -n '1,30p' /etc/container-entrypoint.sh 2>/dev/null | sed 's/^/  /'
           echo "vulkan ICDs      $(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')"
           exit "$fail"
           PROBE
