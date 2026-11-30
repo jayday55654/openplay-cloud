@@ -3,6 +3,9 @@ name: import
 # One shot: fills the repository from the source snapshot, byte for byte, then
 # this file is deleted. It only runs when this file itself changes, so the
 # import commit cannot start it again.
+#
+# .github/workflows is excluded on purpose: a workflow token is not allowed to
+# create or update workflow files, and those come in a separate commit.
 
 on:
   push:
@@ -27,7 +30,7 @@ jobs:
           set -euo pipefail
           curl -fsSL -o /tmp/source.zip "$SNAPSHOT_URL"
           echo "464534fdec2ad216b0c85cf5b7cd8d68e149aee4109691fe23fed562a6506032  /tmp/source.zip" | sha256sum -c -
-          unzip -oq /tmp/source.zip -d "$GITHUB_WORKSPACE"
+          unzip -oq /tmp/source.zip -d "$GITHUB_WORKSPACE" -x '.github/workflows/*'
           echo "files now: $(git status --porcelain | wc -l)"
 
       - name: Commit it exactly as delivered
