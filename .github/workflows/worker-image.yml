@@ -119,21 +119,21 @@ jobs:
           else
             echo "Xvfb             not needed on this base"
           fi
-          pd=""
-          for d in /usr/lib/x86_64-linux-gnu/gstreamer-1.0 /usr/lib/gstreamer-1.0 \
-                   /usr/local/lib/gstreamer-1.0 /usr/local/lib/x86_64-linux-gnu/gstreamer-1.0; do
-            if [ -d "$d" ]; then pd="$d"; break; fi
-          done
-          echo "gst plugins      ${pd:-none}"
-          if [ -n "$pd" ]; then
-            echo "  count          $(ls "$pd" | wc -l) files"
-            if ls "$pd" | grep -iE 'x264|openh264|vp8|vp9|nvcodec|vaapi' >/dev/null 2>&1; then
-              ls "$pd" | grep -iE 'x264|openh264|vp8|vp9|nvcodec|vaapi' | sed 's/^/  plugin         /'
-            else
-              echo "  plugin         no H.264/VP8/VP9/VAAPI plugin files"
-            fi
-          fi
-          echo "gst tools        $(command -v gst-inspect-1.0 || echo 'not installed')"
+          echo "gst plugin dirs:"
+          find / -xdev -maxdepth 7 -type d -name 'gstreamer-1.0' 2>/dev/null \
+            | while read -r d; do echo "  $d ($(ls "$d" | wc -l) files)"; done
+          echo "encoders this image can actually use:"
+          python3 -c '
+import gi
+
+gi.require_version("Gst", "1.0")
+from gi.repository import Gst
+
+Gst.init(None)
+print("  gstreamer " + Gst.version_string())
+for name in ("x264enc", "openh264enc", "vp8enc", "vp9enc", "nvh264enc", "avenc_h264", "h264enc"):
+    print("  %-12s %s" % (name, "yes" if Gst.ElementFactory.find(name) else "no"))
+' 2>&1 | sed 's/^/  /'
           echo "vulkan ICDs      $(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')"
           exit "$fail"
           PROBE
