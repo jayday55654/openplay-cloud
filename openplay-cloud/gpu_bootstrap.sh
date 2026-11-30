@@ -222,15 +222,15 @@ case "$CLASS" in
     if command -v vainfo >/dev/null 2>&1; then
       if vainfo 2>/dev/null | grep -qE 'VAProfileH264.*VAEntrypointEnc'; then
         ENCODE="vaapi"
-        say "VA-API H.264 encode: available (the GPU encodes the stream)"
+        say "VA-API H.264 encode: the host has it, but these worker images carry no VA-API encoder: sessions stream VP9/VP8"
       else
-        say "VA-API H.264 encode: not available (Selkies encodes H.264 with x264)"
+        say "VA-API H.264 encode: not available (the worker streams VP9/VP8 on the CPU)"
       fi
     fi
     ;;
   nvidia)
     ENCODE="nvenc"
-    say "NVENC encodes the stream"
+    say "NVENC is present, but these worker images carry no NVENC encoder: sessions stream VP9/VP8"
     ;;
 esac
 
@@ -297,11 +297,7 @@ else
     say "Mesa detects VirGL/Venus by itself; only if it does not, add WORKER_MESA_DRIVER=virgl to .env"
   fi
 fi
-if [ "$ENCODE" = "x264" ]; then
-  say "expect H.264 on the CPU: the image's encoder menu picks x264 when no GPU encodes (set WORKER_ENCODER only to lock one codec)"
-elif [ "$ENCODE" = "nvenc" ]; then
-  say "expect the NVIDIA encoder (SELKIES_ENCODER stays the image default)"
-fi
+say "expect VP9 or VP8 from libgstvpx: players pick the codec in the app, VP9 by default"
 say "run ./doctor.sh for the full check"
 
 launch_session() {

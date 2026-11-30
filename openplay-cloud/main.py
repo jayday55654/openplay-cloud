@@ -74,9 +74,37 @@ WORKER_IMAGE_EGL = os.getenv("CLOUD_WORKER_IMAGE_EGL", "openplay/worker-egl:late
 # Where the DRM nodes live on the host. A containerised control plane sees them
 # only when /dev/dri is mounted into it.
 DRM_DEVICE_DIR = Path(os.getenv("DRM_DEVICE_DIR", "/dev/dri"))
-# Encoder menu for Selkies. Empty leaves the image default (h264enc), which
-# already falls back to the software x264 encoder when no GPU is present.
+# Encoder choice. Players pick one in the app (see ENCODER_MENUS); this
+# deployment-wide setting, when set, locks one encoder for every session instead.
 WORKER_ENCODER = os.getenv("WORKER_ENCODER", "").strip()
+
+# What a player can pick, and what each choice tells Selkies. Each value is a
+# menu, not a single name: Selkies tries them in order, so a browser that cannot
+# decode the first still gets a picture from the next one.
+#
+# There is no H.264 entry because these worker images carry no H.264 encoder at
+# all: the built images ship libgstvpx (VP8/VP9) and jpeg, and nothing else that
+# encodes video. Offering "h264" here would start a worker that streams nothing.
+ENCODER_MENUS = {
+    "vp9": "vp9enc,vp8enc,jpeg",
+    "vp8": "vp8enc,jpeg",
+    "jpeg": "jpeg",
+    "auto": "",
+}
+# Best picture per bit, and the default on a phone: VP9 is what current mobile
+# browsers decode best for the same bandwidth.
+MOBILE_ENCODER = "vp9"
+
+
+def encoder_menu(name: str) -> str:
+    """The SELKIES_ENCODER value for a player's choice.
+
+    Raises ValueError for anything not in ENCODER_MENUS, so a typo is refused
+    with a message instead of reaching a worker that would stream nothing.
+    """
+    if name not in ENCODER_MENUS:
+        raise ValueError(name)
+    return ENCODER_MENUS[name]
 # Optional Mesa/Vulkan overrides for the drm path; gpu_bootstrap.sh suggests them
 # for a VM. Empty means: let Mesa choose, which is right on real hardware.
 WORKER_MESA_DRIVER = os.getenv("WORKER_MESA_DRIVER", "").strip()
@@ -163,12 +191,16 @@ _last_volume_gc = 0.0
 class StartSessionRequest(BaseModel):
     profile: str = "cellular"
     launch_target: str = "steam://open/bigpicture"
+    # The player's video choice; see ENCODER_MENUS. Validated in start_session
+    # rather than here, so an unknown name comes back as a readable 400.
+    encoder: str = MOBILE_ENCODER
 
 
 class SessionInfo(BaseModel):
     session_id: str
     status: str
     profile: str
+    encoder: str
     launch_target: str
     bitrate_kbps: int
     stream_url: str
@@ -617,6 +649,7 @@ def session_labels(
     profile: str,
     launch_target: str,
     password: str,
+    encoder: str = MOBILE_ENCODER,
 ) -> dict:
     """Everything a restarted control plane needs to take this worker back.
 
@@ -630,6 +663,7 @@ def session_labels(
         "openplay.mode": gpu_mode,
         "openplay.gpu": gpu_id or "",
         "openplay.profile": profile,
+        "openplay.encoder": encoder,
         "openplay.launch": launch_target,
         "openplay.password": password,
     }
@@ -682,6 +716,7 @@ def adopt_running_workers() -> int:
             "session_id": session_id,
             "status": "ready",
             "profile": profile,
+            "encoder": (labels.get("openplay.encoder") or MOBILE_ENCODER),
             "launch_target": (labels.get("openplay.launch") or STEAM_URI_PREFIX + "open/bigpicture"),
             "bitrate_kbps": profile_to_bitrate(profile),
             "stream_url": (
@@ -795,13 +830,15 @@ def worker_environment(
         env["MESA_LOADER_DRIVER_OVERRIDE"] = WORKER_MESA_DRIVER
     if gpu_mode != "nvidia" and WORKER_VK_ICD:
         env["VK_ICD_FILENAMES"] = WORKER_VK_ICD
-    # Only set when asked for. A single encoder name is a lock, not a hint: it
-    # removes the menu Selkies steps through for a browser that cannot decode
-    # the first codec, and it is what hard-coding h264enc for the CPU path used
-    # to do. Left unset, the image's menu already falls back to x264 on a host
-    # with no GPU encoder.
+    # The player's choice, expanded into a menu so a browser that cannot decode
+    # the first codec still gets the next one. An operator lock wins over it; so
+    # does "auto", which leaves the image's own menu alone.
     if WORKER_ENCODER:
         env["SELKIES_ENCODER"] = WORKER_ENCODER
+    else:
+        menu = encoder_menu(req.encoder)
+        if menu:
+            env["SELKIES_ENCODER"] = menu
     if DISPLAY_NUM:
         # Only override the image's own display when explicitly asked to.
         env["DISPLAY"] = f":{DISPLAY_NUM}"
@@ -973,6 +1010,17 @@ def start_session(req: StartSessionRequest, user_id: str = Depends(get_current_u
     if not req.launch_target.startswith(STEAM_URI_PREFIX):
         raise HTTPException(status_code=400, detail="launch_target must be a steam:// URI")
 
+    try:
+        encoder_menu(req.encoder)
+    except ValueError:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"encoder must be one of {', '.join(ENCODER_MENUS)}. "
+                "These worker images carry no H.264 encoder, so h264 is not offered."
+            ),
+        )
+
     with _lock:
         existing = SESSIONS.get(user_id)
         if existing:
@@ -1083,6 +1131,7 @@ def _launch_session(req: StartSessionRequest, user_id: str) -> dict:
             profile=req.profile,
             launch_target=req.launch_target,
             password=stream_password,
+            encoder=req.encoder,
         ),
     )
     if gpu_mode == "nvidia":
@@ -1123,6 +1172,7 @@ def _launch_session(req: StartSessionRequest, user_id: str) -> dict:
         "session_id": session_id,
         "status": "ready",
         "profile": req.profile,
+        "encoder": req.encoder,
         "launch_target": req.launch_target,
         "bitrate_kbps": bitrate_kbps,
         "stream_url": f"{scheme}://{PUBLIC_HOST_IP}:{host_port}/",

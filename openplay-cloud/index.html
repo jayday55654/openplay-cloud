@@ -171,12 +171,22 @@
           <option value="steam://open/downloads">Downloads</option>
         </select>
       </div>
+      <div>
+        <label for="encoderSelect">Video</label>
+        <select id="encoderSelect">
+          <option value="vp9" selected>VP9 — best on phones</option>
+          <option value="vp8">VP8 — lightest to encode</option>
+          <option value="jpeg">JPEG — last resort</option>
+          <option value="auto">Automatic — Selkies decides</option>
+        </select>
+      </div>
     </div>
     <div class="actions">
       <button class="primary" id="openBtn" onclick="startCloudSession()">Open Now</button>
       <button class="stop" id="stopBtn" onclick="stopCloudSession()" disabled>Stop</button>
     </div>
     <p class="note">Each player gets their own container and Steam data. The stream uses the Selkies client served by your GPU worker.</p>
+    <p class="note">Video: VP9 unless you pick otherwise, because these workers have no H.264 encoder. Each choice falls back to the next one if your browser cannot decode it.</p>
   </section>
 
   <section class="card" id="sessionCard" style="display:none">
@@ -281,7 +291,7 @@
     const left = session.expires_at - Date.now() / 1000;
     const when = left <= 60 ? "less than a minute left" : `${Math.max(1, Math.round(left / 60))} min left`;
     $("sessionDetail").textContent =
-      `Session ${session.session_id.slice(0, 8)} · ${session.profile} · ${session.transport} · ${when}`;
+      `Session ${session.session_id.slice(0, 8)} · ${session.profile} · ${session.transport} · video ${session.encoder} · ${when}`;
   }
 
   function showBanner(headline, detail, kind) {
@@ -385,7 +395,8 @@
     try {
       session = await callApi("/api/session/start", {
         profile: $("profileSelect").value,
-        launch_target: $("launchSelect").value
+        launch_target: $("launchSelect").value,
+        encoder: $("encoderSelect").value
       });
       renderSession();
       $("sessionCard").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -526,7 +537,7 @@
       p.className = "note";
       p.textContent =
         data.capacity.gpu_mode === "software"
-          ? "No GPU: sessions render on the CPU (EGL image, x264). Steam's interface works; games will be slow."
+          ? "No GPU: sessions render on the CPU (EGL image, VP9). Steam's interface works; games will be slow."
           : data.capacity.gpu_mode === "drm"
             ? "No NVIDIA GPU: sessions use the Mesa GPU through /dev/dri."
             : "No GPUs visible to the control plane. On a containerised control plane, set WORKER_GPU_IDS.";
@@ -613,9 +624,16 @@
     if ($("stage").classList.contains("show")) keepAwake(true);
   });
 
-  // Remember the token on this device
+  // Remember the token and the video choice on this device
   const saved = localStorage.getItem("openplay.token");
   if (saved) $("tokenInput").value = saved;
+  const savedEncoder = localStorage.getItem("openplay.encoder");
+  if (savedEncoder && $("encoderSelect").querySelector(`option[value="${savedEncoder}"]`)) {
+    $("encoderSelect").value = savedEncoder;
+  }
+  $("encoderSelect").addEventListener("change", () => {
+    localStorage.setItem("openplay.encoder", $("encoderSelect").value);
+  });
   $("tokenInput").addEventListener("change", () => {
     localStorage.setItem("openplay.token", $("tokenInput").value.trim());
     // Whatever was on screen belonged to the previous player.

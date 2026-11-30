@@ -163,9 +163,9 @@ this stack:
    If the stream shows the OpenPlay fallback page instead of a desktop, Steam
    failed on every attempt: read `docker exec "$C" tail -20 /tmp/openplay-steam.log`
    (first-run updates, disk space and the Steam runtime are the usual causes).
-6. **Encoder failure.** In the Selkies client's settings, switch the video
-   encoder (H.264 → JPEG) and retry. If JPEG works and H.264 does not, NVENC is
-   unavailable — recheck `NVIDIA_DRIVER_CAPABILITIES` and the driver version.
+6. **Encoder failure.** Stop the session and restart it with another Video
+   setting (VP9 → VP8 → JPEG). If JPEG works and the others do not, the video
+   encoder is the problem, not the GPU driver: these images encode in software.
 7. **Desktop crashes right after connecting.** Check `docker logs` for browser or
    Plasma OOM messages: `shm_size` must stay at `2g` (`WORKER_SHM`).
 8. **Video arrives but is frozen.** Lower the frame rate or resolution in the

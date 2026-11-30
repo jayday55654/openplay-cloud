@@ -78,8 +78,9 @@ builds the worker image on a runner from both Selkies bases and checks what came
 out: the desktop user's uid, the launcher, autostart and fallback page, the
 stream defaults, a Steam binary, Xvfb on the path that needs it, a video encoder,
 and the render and Vulkan packages. Those bases carry VP8/VP9 (`libgstvpx`) and
-no H.264 encoder, which is why the encoder is left to Selkies' own choice rather
-than pinned. What is **not** verified here:
+no H.264 encoder, so the app's Video setting offers VP9 (the default), VP8 and
+JPEG, each as a fallback menu, and refuses H.264 rather than starting a worker
+that would stream nothing. What is **not** verified here:
 live streaming and real playback of a session, which need a physical GPU, and
 the DRM path, which needs an AMD, Intel or virtual GPU. Treat a first run as
 the real test and let `./doctor.sh` and `./status.sh` report what your hardware

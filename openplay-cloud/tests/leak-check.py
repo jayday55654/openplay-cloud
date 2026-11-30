@@ -67,6 +67,7 @@ class FakeClient:
 def fresh_session(sid, gpu="GPU-1", ttl=3600):
     return {
         "session_id": sid, "status": "ready", "profile": "wifi",
+        "encoder": "vp9",
         "launch_target": "steam://open/bigpicture", "bitrate_kbps": 35000,
         "stream_url": "http://127.0.0.1:49153/", "stream_user": "ubuntu",
         "stream_password": "pw", "transport": "websockets", "gpu_id": gpu,
@@ -184,6 +185,7 @@ class LaunchContainers(FakeContainers):
 
     def run(self, **kw):
         self.client.run_calls += 1
+        self.client.envs.append(kw.get("environment") or {})
         time.sleep(self.client.delay)
         c = FakeContainer(kw["name"], labels=kw.get("labels"), host_port=self.client.port)
         self.items.append(c)
@@ -196,17 +198,20 @@ class LaunchClient(FakeClient):
         self.delay = delay
         self.port = port
         self.run_calls = 0
+        self.envs = []
         self.containers = LaunchContainers(self)
 
 
-def run_start(user, client):
+def run_start(user, client, **kw):
     main.SESSIONS.clear()
     main.RESERVED_GPUS.clear()
     main._STARTING.clear()
     main._client = client
     main._client_error = None
     main.resolve_gpu_mode = lambda: "software"
-    req = main.StartSessionRequest(profile="wifi", launch_target="steam://open/bigpicture")
+    req = main.StartSessionRequest(
+        profile="wifi", launch_target="steam://open/bigpicture", **kw
+    )
     out = {}
 
     def go():
@@ -234,6 +239,23 @@ check("a second tap is refused, not duplicated", getattr(res.get("error"), "stat
 check("only one worker was created", client.run_calls == 1)
 check("only one session is tracked", len(main.SESSIONS) == 1)
 check("the slot is released after a failed start", main._STARTING == set())
+
+# 7b. the video choice a player makes is what the worker is told, is kept as a
+# fallback menu, comes back on the session, and a codec this image cannot encode
+# is refused before any worker starts
+client = LaunchClient(delay=0.0)
+run_start("vp8player", client, encoder="vp8")
+check("a chosen encoder reaches the worker's environment",
+      bool(client.envs) and client.envs[0].get("SELKIES_ENCODER") == "vp8enc,jpeg")
+check("...and the session reports the choice back",
+      main.SESSIONS.get("vp8player", {}).get("encoder") == "vp8")
+check("...and it is recorded on the worker for an adopted session",
+      client.containers.items[0].labels.get("openplay.encoder") == "vp8")
+client = LaunchClient(delay=0.0)
+refused = run_start("h264player", client, encoder="h264")
+check("H.264 is refused with a reason before any worker starts",
+      getattr(refused.get("error"), "status_code", None) == 400
+      and client.run_calls == 0)
 
 # 8. a worker that published no port is stopped, not handed out
 client = LaunchClient(delay=0.0, port="")
@@ -380,7 +402,15 @@ main.SELKIES_MODE = "webrtc"
 wr = main.worker_environment("alice", req, "pw", "software")
 check("webrtc sessions keep the switch", wr["SELKIES_ENABLE_DUAL_MODE"] == "true")
 main.SELKIES_MODE = saved_mode
-check("the CPU path does not lock the encoder menu", "SELKIES_ENCODER" not in ws)
+check("the CPU path starts from a menu, not one locked encoder",
+      ws["SELKIES_ENCODER"] == "vp9enc,vp8enc,jpeg")
+vp8_req = main.StartSessionRequest(profile="wifi", encoder="vp8")
+check("a player can ask for VP8 instead",
+      main.worker_environment("alice", vp8_req, "pw", "software")["SELKIES_ENCODER"]
+      == "vp8enc,jpeg")
+auto_req = main.StartSessionRequest(profile="wifi", encoder="auto")
+check("'automatic' leaves Selkies' own menu alone",
+      "SELKIES_ENCODER" not in main.worker_environment("alice", auto_req, "pw", "software"))
 check("the session password is the one basic auth uses",
       ws["PASSWD"] == "pw" and ws["SELKIES_BASIC_AUTH_USER"] == "ubuntu")
 check("the app is allowed to embed the stream",
