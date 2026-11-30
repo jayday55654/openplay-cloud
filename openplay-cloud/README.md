@@ -34,6 +34,19 @@ instead; that is a different product surface.
 
 ## Quick start
 
+One file installs the whole project on the box, and upgrades it later the same
+way — it fills in what is missing and keeps any file you changed unless you name
+it under `--replace`:
+
+```bash
+curl -fL -o openplay_setup.sh \
+  https://github.com/jayday55654/openplay-cloud/releases/latest/download/openplay_setup.sh
+chmod +x openplay_setup.sh && ./openplay_setup.sh --dest ~/openplay
+```
+
+[FIRST_RUN.md §0](FIRST_RUN.md#0-install-or-upgrade-the-files) shows what each
+stage prints, including the upgrade and `--replace` step.
+
 ### 1. Control plane (runs anywhere)
 
 ```bash

@@ -15,6 +15,81 @@ On a box without an NVIDIA GPU the page still applies from section 2 on:
 through Mesa and VA-API) and `software` when there is none (EGL image, Xvfb,
 LLVMpipe/Lavapipe, x264). Section 1's NVIDIA commands are then simply skipped.
 
+## 0. Install or upgrade the files
+
+One script carries the whole project. Getting a new version is the same command
+you used the first time: it fills in what is missing and never replaces a file
+that differs from the shipped copy.
+
+```bash
+curl -fL -o openplay_setup.sh \
+  https://github.com/jayday55654/openplay-cloud/releases/latest/download/openplay_setup.sh
+sha256sum openplay_setup.sh      # compare with the hash on the release page
+chmod +x openplay_setup.sh
+./openplay_setup.sh --dest ~/openplay --check   # says what it would do, writes nothing
+```
+
+On an install one version behind, `--check` reports only what it kept:
+
+```
+openplay: checking into /home/you/openplay
+
+would add 0, would replace 0, kept 2. Nothing was written.
+```
+
+Then the real run:
+
+```
+openplay: installing into /home/you/openplay
+
+added 0, replaced 0, unchanged 26, kept your own 2
+  kept   doctor.sh (differs from the shipped copy)
+  kept   tests/bench/run.sh (differs from the shipped copy)
+Take the shipped copies of all of them with:
+  openplay_setup.sh --dest /home/you/openplay --replace doctor.sh tests/bench/run.sh
+```
+
+`kept` means the file on disk differs from the shipped one: an older version, or
+your own edit. Neither is lost, and nothing else is touched. To take the shipped
+copies, run the line it just printed:
+
+```
+added 0, replaced 2, unchanged 26, kept your own 0
+  replaced doctor.sh (now the shipped copy)
+  replaced tests/bench/run.sh (now the shipped copy)
+```
+
+After that, `--check` reports `kept 0`, which is what up to date looks like. A
+name the installer does not ship is refused rather than ignored:
+
+```
+openplay_setup.sh: --replace: this installer has no typo.sh (run --check to see the file names)
+```
+
+The installer ends by parsing every script it just wrote (`[PASS] doctor.sh` …
+`14 file(s) checked, 0 corrupt`) and prints `next: cd … && ./openplay_master.sh
+--launch`.
+
+Then read the live-session section, which is printed whether or not a session is
+running:
+
+```bash
+cd ~/openplay
+./doctor.sh | sed -n '/Live session/,$p'
+```
+
+```
+-- 8. Live session --
+       why the stream is black, when a session is running
+[PASS] worker container: openplay-0123456789ab
+       encoder menu: h264enc,vp9enc,vp8enc,jpeg
+       software encoders in the image: {'h264': 'x264', 'vp8': 'libvpx', 'vp9': 'libvpx', 'av1': 'svt-av1'}
+```
+
+With no session running that section says `no running worker container`; with
+only the control plane up it says the same, instead of diagnosing the control
+plane as if it were the session.
+
 ## 1. Host pre-flight
 
 ```bash
